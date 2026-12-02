@@ -48,7 +48,17 @@ export type QuestionTopic = "time" | "location" | "recurrence" | "priority" | "o
 // absent or empty when there's nothing worth suggesting. `topic` is absent from
 // older deployments of the function.
 export type ParseTaskResponse =
-  | { type: "question"; question: string; topic?: QuestionTopic; suggestions?: string[] }
+  | {
+      type: "question";
+      question: string;
+      topic?: QuestionTopic;
+      suggestions?: string[];
+      // For a location question: the kind of place to look up near the user
+      // ("Amtrak station"), so real nearby ones can be offered as answers.
+      placeQuery?: string;
+      // For a transit place: narrows the lookup to stations/airports.
+      placeType?: "train_station" | "bus_station" | "subway_station" | "airport" | "ferry_terminal";
+    }
   | { type: "result"; data: ParsedTask };
 
 // Partial update returned by the edit-task Edge Function (mirrors the update_task tool

@@ -1,6 +1,7 @@
 import { z } from "https://esm.sh/zod@3.23.8";
 import { corsHeaders } from "../_shared/cors.ts";
-import { resolveDurationMinutes } from "../_shared/duration.ts";
+import { describeToday, upcomingDays } from "../_shared/dateContext.ts";
+import { durationWithEstimate } from "../_shared/duration.ts";
 import { resolveTopic, sanitizeSuggestions } from "../_shared/suggestions.ts";
 
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY");
@@ -86,7 +87,12 @@ const EXTRACT_TASK_TOOL = {
       duration_minutes: {
         type: ["integer", "null"],
         description:
-          "How long it lasts, in minutes, but ONLY when the user stated a length ('a 2 hour dinner' -> 120, 'study for 2 hours' -> 120, 'call mom for an hour' -> 60). Applies to both events and tasks. Null when they gave no length. Never guess a typical length, and never let a stated length change the 'type'.",
+          "How long it lasts, in minutes, but ONLY when the user stated a length ('a 2 hour dinner' -> 120, 'study for 2 hours' -> 120, 'call mom for an hour' -> 60). Applies to both events and tasks. Null when they gave no length (use estimated_duration_minutes instead), and never let a stated length change the 'type'.",
+      },
+      estimated_duration_minutes: {
+        type: ["integer", "null"],
+        description:
+          "When the user gave NO length and NO end time: your best estimate, in minutes, of how long this kind of thing usually takes, so the calendar can block out sensible time (the user can change it). Set it for every event with a datetime, and for a task with a datetime when it's an activity with a usual length. Examples: dinner 120, lunch 60, brunch 90, breakfast or coffee 45, drinks 90, workout or fitness class 60, yoga 60, doctor/dentist appointment 60, haircut 45, meeting 60, call 30, movie 150, concert or show 180, party 180, wedding 300, flight 180, train/bus ride to catch 30, study session 90. Use a round number (15, 30, 45, 60, 90, 120, 150, 180...). Null for a task with no usual length (paying a bill, sending an email, picking something up) or anything without a datetime.",
       },
       end_datetime: {
         type: ["string", "null"],
@@ -121,6 +127,17 @@ const ASK_QUESTION_TOOL = {
         description:
           "0 to 4 short, likely answers (under 25 characters each), each written as the user would say it and complete enough to answer the question on its own. Leave empty when there are no genuinely likely answers.",
       },
+      place_search: {
+        type: ["string", "null"],
+        description:
+          "Only for a 'location' question: a short Google Maps search for the KIND of place the user is probably going to, so the app can offer the real ones nearest them as buttons - e.g. Amtrak train -> 'Amtrak station', LIRR -> 'LIRR station', NJ Transit -> 'NJ Transit station', a subway -> 'subway station', a Greyhound bus -> 'Greyhound bus station', a flight -> 'airport', a Barry's class -> \"Barry's\", an Equinox workout -> 'Equinox'. Null when the place is personal or can't be searched for: someone's home, their own doctor or dentist, work, school, a friend's place. For transit, name just the operator ('Amtrak', 'LIRR', 'NJ Transit', 'Greyhound') or 'airport', and set place_type.",
+      },
+      place_type: {
+        type: ["string", "null"],
+        enum: ["train_station", "bus_station", "subway_station", "airport", "ferry_terminal", null],
+        description:
+          "Only alongside place_search, only when the place is transit: Amtrak/LIRR/NJ Transit/Metro-North train -> 'train_station', a Greyhound/Megabus/coach bus -> 'bus_station', the subway -> 'subway_station', a flight -> 'airport', a ferry -> 'ferry_terminal'. Null for everything else.",
+      },
     },
     required: ["question", "topic"],
   },
@@ -131,8 +148,17 @@ function buildSystemPrompt(currentLocalDatetime: string, userTimezone: string): 
 having a short back-and-forth conversation with the user to gather exactly the
 information needed to set a useful reminder.
 Current local date/time: ${currentLocalDatetime} (timezone: ${userTimezone})
+Today is ${describeToday(currentLocalDatetime) ?? "the date above"}.
 The value above is already the user's local wall-clock time, not UTC. Do all
 date/time reasoning in this same local frame - never convert to UTC.
+
+The next two weeks, for resolving weekdays - always take the date from this
+list rather than counting days yourself:
+${upcomingDays(currentLocalDatetime).join("\n")}
+A bare weekday ("friday", "on Monday") means the next one on this list after
+today; "next <weekday>" means the same unless that day is tomorrow or the day
+after, in which case it means the one a week later. "This weekend" is the
+coming Saturday and Sunday.
 
 You have two tools: extract_task and ask_question. Call extract_task only once
 you have enough information to set a useful reminder. Until then, call
@@ -154,10 +180,25 @@ Rules:
   means this is your second (or third) question in the conversation. Putting
   "location" in needs_clarification is NOT a substitute for asking - only
   use needs_clarification for a gap you were unable to resolve after asking,
-  or one you ran out of turns to ask about. Skip asking only when the
-  location is already implied (e.g. "my usual gym", a recurring event you've
-  already logged before) or the phrasing already gives it (e.g. "on my way
-  to work").
+  or one you ran out of turns to ask about. Skip asking when the location
+  is already implied (e.g. "my usual gym", a recurring event you've already
+  logged before) or the phrasing already gives it (e.g. "on my way to
+  work").
+- A named place IS a location - never ask where it is. When the user names
+  the restaurant, bar, cafe, venue, store, office, school or address the
+  event is at ("lunch at Umeko", "dinner at Crown Shy", "drinks at The Dead
+  Rabbit", "class at SoulCycle Tribeca", "meeting at 123 Main St"), use that
+  name as location.raw_text exactly as given (e.g. "Umeko"), with
+  place_type "known_place" (or "specific_address" for a street address), and
+  do not ask for its address, neighborhood, city or "where is it located" -
+  the app looks the place up near the user by itself. The one exception:
+  a big chain with many branches named with no branch at all ("Barry's",
+  "Starbucks", "Equinox") - then ask which one, as in the Barry's example
+  below. If you're not sure whether a name is a chain, treat it as a single
+  place and don't ask. Worked example - user: "I have lunch at Umeko today
+  at 2:30" -> type "event", title "Lunch at Umeko", datetime today at
+  14:30:00, location { raw_text: "Umeko", place_type: "known_place" } ->
+  call extract_task right away; there is nothing left to ask.
   Example: user says "I have a workout class today" -> you ask "What time is
   your workout class?" -> user says "5:30pm". The location is still unknown,
   so your very next message must be another question, e.g. "Where is your
@@ -233,7 +274,12 @@ Rules:
     anything: leave suggested_replies empty - a wrong guess would only add
     noise, and the user knows the real answer. For a location question still
     set topic to "location": the app then offers the user's own usual places
-    as buttons by itself, so never invent place names yourself.
+    as buttons by itself, so never invent place names yourself. Instead, set
+    place_search to the kind of place they're probably heading to ("Amtrak
+    station" for an Amtrak train) - the app looks up the real ones nearest
+    the user and offers those too. For transit, search the operator alone
+    ("Amtrak", "LIRR") and set place_type (train_station, bus_station,
+    subway_station, airport or ferry_terminal) so only stations come back.
   - A date or time the user simply has to know as a fact (when a birthday,
     trip, flight or appointment is): leave suggested_replies empty. Only
     offer time chips when the question is about when THEY want to be
@@ -314,8 +360,10 @@ Rules:
   duration_minutes to that length in minutes. If they instead give an end
   time or a range ("5 to 6:30pm", "until 8", "from 2 to 4"), set end_datetime
   to that end (same local format as datetime) and leave duration_minutes
-  null - the app does the subtraction. If they gave neither, leave both
-  null: never guess a typical length, and never ask about it.
+  null - the app does the subtraction. If they gave neither, leave both null
+  and instead set estimated_duration_minutes to how long that kind of thing
+  usually takes (dinner 2 hours, a workout class 1 hour - see that field). The
+  user can change it later, so never ask about the length.
 - When you set datetime, format it as 'YYYY-MM-DDTHH:mm:ss' in local wall-clock
   time - the exact hour/minute the user means in their own timezone. Never
   append 'Z' or a UTC offset, and never shift the hour to compensate for a
@@ -350,6 +398,12 @@ const askQuestionInputSchema = z.object({
   question: z.string().trim().min(1),
   topic: z.enum(["time", "location", "recurrence", "priority", "other"]).catch("other"),
   suggested_replies: z.array(z.unknown()).optional(),
+  place_search: z.string().nullable().optional().catch(null),
+  place_type: z
+    .enum(["train_station", "bus_station", "subway_station", "airport", "ferry_terminal"])
+    .nullable()
+    .optional()
+    .catch(null),
 });
 
 const parsedTaskSchema = z.object({
@@ -408,6 +462,12 @@ const parsedTaskSchema = z.object({
     .number()
     .nullable()
     .optional()
+    .transform((v) => v ?? null),
+  estimated_duration_minutes: z
+    .number()
+    .nullable()
+    .optional()
+    .catch(null)
     .transform((v) => v ?? null),
   end_datetime: z
     .string()
@@ -527,12 +587,18 @@ Deno.serve(async (req) => {
   if (askQuestionBlock) {
     const validated = askQuestionInputSchema.safeParse(askQuestionBlock.input);
     if (validated.success) {
+      const topic = resolveTopic(validated.data.question, validated.data.topic);
+      const placeSearch = validated.data.place_search?.trim();
       return jsonResponse(
         {
           type: "question",
           question: validated.data.question,
-          topic: resolveTopic(validated.data.question, validated.data.topic),
+          topic,
           suggestions: sanitizeSuggestions(validated.data.suggested_replies),
+          // What kind of place to look up near the user (see suggest-places).
+          ...(topic === "location" && placeSearch && placeSearch.length <= 60
+            ? { placeQuery: placeSearch, ...(validated.data.place_type ? { placeType: validated.data.place_type } : {}) }
+            : {}),
         },
         200
       );
@@ -556,7 +622,14 @@ Deno.serve(async (req) => {
     // resolves the travel date, but the actual "N days before" subtraction
     // happens here in code rather than being trusted to the model's own
     // arithmetic. Never expose these two fields to the client.
-    const { booking_travel_datetime, booking_lead_days, duration_minutes, end_datetime, ...rest } = validated.data;
+    const {
+      booking_travel_datetime,
+      booking_lead_days,
+      duration_minutes,
+      end_datetime,
+      estimated_duration_minutes,
+      ...rest
+    } = validated.data;
     let datetime = rest.datetime;
 
     if (booking_travel_datetime) {
@@ -573,7 +646,8 @@ Deno.serve(async (req) => {
 
     // Same reasoning for duration: the model reports a stated length or end
     // time, and the minutes are worked out here. Events and tasks both carry one.
-    const duration = resolveDurationMinutes(duration_minutes, datetime, end_datetime);
+    // What the user said wins; otherwise the model's estimate of a usual length.
+    const duration = durationWithEstimate(duration_minutes, datetime, end_datetime, estimated_duration_minutes);
 
     return jsonResponse({ type: "result", data: { ...rest, datetime, duration_minutes: duration } }, 200);
   }

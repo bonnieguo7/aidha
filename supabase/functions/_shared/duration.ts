@@ -46,3 +46,20 @@ export function resolveDurationMinutes(
   if (!start || !end || end <= start) return null;
   return toValidMinutes((end.getTime() - start.getTime()) / 60_000);
 }
+
+// The length to save: what the user said (a length or an end time, via
+// resolveDurationMinutes) wins; otherwise the model's estimate of how long this
+// kind of thing usually takes ("dinner" -> 2 hours), which the user can change
+// later. Null when there's neither.
+export function durationWithEstimate(
+  durationMinutes: number | null | undefined,
+  startIso: string | null | undefined,
+  endIso: string | null | undefined,
+  estimatedMinutes: number | null | undefined
+): number | null {
+  const stated = resolveDurationMinutes(durationMinutes, startIso, endIso);
+  if (stated !== null) return stated;
+  if (!startIso) return null; // A length means nothing without a start time.
+  if (typeof estimatedMinutes !== "number" || !Number.isFinite(estimatedMinutes)) return null;
+  return toValidMinutes(estimatedMinutes);
+}

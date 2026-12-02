@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useNavigation, type NavigationProp, type ParamListBase } from "@react-navigation/native";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -17,6 +17,7 @@ import { useAuth } from "../lib/AuthContext";
 import { localIsoNow, localNaiveToUtcIso } from "../lib/localDatetime";
 import { getCurrentUserLocation } from "../lib/locationPermission";
 import { canSaveManualTask, createBlankTask, finalizeManualTask } from "../lib/manualTask";
+import { fetchNearbyPlaces, mergeLocationOptions, type ReplyOption } from "../lib/placeSuggestions";
 import { effectivePriority } from "../lib/priority";
 import { fetchRecentLocations } from "../lib/recentLocations";
 import { updateDepartureForTask } from "../lib/scheduleDeparture";
@@ -50,7 +51,12 @@ export default function NewTaskScreen() {
   // Likely answers the model offered for its latest question, shown as
   // tappable buttons above the input bar. Purely a shortcut - the text field
   // is always available for a different answer.
-  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [suggestions, setSuggestions] = useState<ReplyOption[]>([]);
+  // While nearby places for a "Where is it?" question are being looked up.
+  const [isFindingPlaces, setIsFindingPlaces] = useState(false);
+  // Bumped with every new question, so a slow place lookup for an earlier one
+  // can't replace the current question's answers.
+  const questionId = useRef(0);
   // The user's usual places, offered as the answer buttons whenever the model
   // asks where something is. Kept on the device - never sent to the model.
   const [recentLocations, setRecentLocations] = useState<string[]>([]);
@@ -73,6 +79,8 @@ export default function NewTaskScreen() {
   async function sendMessages(nextMessages: ConversationTurn[]) {
     setError(null);
     setSuggestions([]);
+    setIsFindingPlaces(false);
+    const thisQuestion = ++questionId.current;
     setIsSending(true);
 
     try {
@@ -88,9 +96,24 @@ export default function NewTaskScreen() {
       const response = data as ParseTaskResponse;
 
       if (response.type === "question") {
-        // For "where is it?", only ever the user's own places - the model's
-        // list is ignored so it can't put an invented place on a button.
-        setSuggestions(response.topic === "location" ? recentLocations : (response.suggestions ?? []));
+        if (response.topic === "location") {
+          // For "where is it?", the model's own list is ignored so it can't put
+          // an invented place on a button. Instead: the user's usual places
+          // right away, then - when the model said what kind of place it is
+          // ("Amtrak station") - the real ones nearest the user, looked up on
+          // Google, ahead of them.
+          setSuggestions(mergeLocationOptions([], recentLocations));
+          if (response.placeQuery) {
+            setIsFindingPlaces(true);
+            fetchNearbyPlaces(response.placeQuery, response.placeType).then((places) => {
+              if (thisQuestion !== questionId.current) return;
+              setIsFindingPlaces(false);
+              setSuggestions(mergeLocationOptions(places, recentLocations));
+            });
+          }
+        } else {
+          setSuggestions((response.suggestions ?? []).map((text) => ({ text })));
+        }
         setMessages([...nextMessages, { role: "assistant", content: response.question }]);
       } else {
         setResult(response.data);
@@ -111,6 +134,8 @@ export default function NewTaskScreen() {
   }
 
   function handleSuggestionSelect(suggestion: string) {
+    questionId.current += 1;
+    setIsFindingPlaces(false);
     const nextMessages: ConversationTurn[] = [...messages, { role: "user", content: suggestion }];
     setMessages(nextMessages);
     setDraft("");
@@ -203,6 +228,8 @@ export default function NewTaskScreen() {
     setDraft("");
     setError(null);
     setSuggestions([]);
+    setIsFindingPlaces(false);
+    questionId.current += 1;
     setIsEditingResult(false);
     setIsManual(false);
     setManualTask(createBlankTask());
@@ -233,7 +260,7 @@ export default function NewTaskScreen() {
     resetScreen();
   }
 
-  const showSuggestions = suggestions.length > 0 && !isSending;
+  const showSuggestions = (suggestions.length > 0 || isFindingPlaces) && !isSending;
 
   if (isManual) {
     return (
@@ -396,13 +423,26 @@ export default function NewTaskScreen() {
             <View style={styles.suggestionsBar}>
               {suggestions.map((suggestion) => (
                 <Pressable
-                  key={suggestion}
-                  onPress={() => handleSuggestionSelect(suggestion)}
-                  style={styles.suggestionChip}
+                  key={suggestion.text}
+                  onPress={() => handleSuggestionSelect(suggestion.text)}
+                  style={[styles.suggestionChip, suggestion.detail && styles.suggestionChipTall]}
+                  accessibilityRole="button"
+                  accessibilityLabel={suggestion.detail ? `${suggestion.text}, ${suggestion.detail}` : suggestion.text}
                 >
-                  <Text style={styles.suggestionChipText}>{suggestion}</Text>
+                  <Text style={styles.suggestionChipText}>{suggestion.text}</Text>
+                  {suggestion.detail && (
+                    <Text style={styles.suggestionChipDetail} numberOfLines={1}>
+                      {suggestion.detail}
+                    </Text>
+                  )}
                 </Pressable>
               ))}
+              {isFindingPlaces && (
+                <View style={styles.findingPlaces}>
+                  <ActivityIndicator size="small" color={colors.textSecondary} />
+                  <Text style={styles.findingPlacesText}>Finding places nearby…</Text>
+                </View>
+              )}
             </View>
           )}
           <View style={[styles.inputBar, showSuggestions && styles.inputBarUnderSuggestions]}>
@@ -560,6 +600,29 @@ const styles = StyleSheet.create({
     color: colors.accent,
     fontSize: 15,
     fontWeight: "600",
+  },
+  // A place with its distance and address on a second line.
+  suggestionChipTall: {
+    borderRadius: 14,
+    paddingVertical: 7,
+    maxWidth: "100%",
+  },
+  suggestionChipDetail: {
+    color: colors.accent,
+    opacity: 0.75,
+    fontSize: 12,
+    marginTop: 1,
+  },
+  findingPlaces: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 9,
+    paddingHorizontal: 4,
+  },
+  findingPlacesText: {
+    color: colors.textSecondary,
+    fontSize: 13,
   },
   buttonDisabled: {
     opacity: 0.5,

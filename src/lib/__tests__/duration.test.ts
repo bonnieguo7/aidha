@@ -4,7 +4,7 @@ import {
   isInProgress,
   parseDurationInput,
 } from "../duration";
-import { resolveDurationMinutes } from "../../../supabase/functions/_shared/duration";
+import { durationWithEstimate, resolveDurationMinutes } from "../../../supabase/functions/_shared/duration";
 
 const at = (s: string) => new Date(s);
 const event = (start: string, duration: number | null) => ({
@@ -132,5 +132,24 @@ describe("resolveDurationMinutes", () => {
 
   it("rounds a fractional length", () => {
     expect(resolveDurationMinutes(89.6, start, null)).toBe(90);
+  });
+});
+
+describe("durationWithEstimate", () => {
+  const start = "2026-11-14T19:00:00";
+
+  it("uses the estimate when the user gave no length", () => {
+    expect(durationWithEstimate(null, start, null, 120)).toBe(120);
+  });
+
+  it("prefers a stated length or end time over the estimate", () => {
+    expect(durationWithEstimate(90, start, null, 120)).toBe(90);
+    expect(durationWithEstimate(null, start, "2026-11-14T20:30:00", 120)).toBe(90);
+  });
+
+  it("drops the estimate without a start time, or when it's out of range", () => {
+    expect(durationWithEstimate(null, null, null, 120)).toBeNull();
+    expect(durationWithEstimate(null, start, null, 2000)).toBeNull();
+    expect(durationWithEstimate(null, start, null, null)).toBeNull();
   });
 });
