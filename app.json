@@ -45,6 +45,13 @@
       ],
       "@react-native-community/datetimepicker",
       [
+        "expo-calendar",
+        {
+          "calendarPermission": "Aidha shows your calendar events alongside your tasks. It only reads them.",
+          "remindersPermission": "Aidha doesn't use your reminders."
+        }
+      ],
+      [
         "expo-widgets",
         {
           "enablePushNotifications": true,

@@ -1,5 +1,6 @@
 import type { TaskRow } from "../types/task";
 import { DEFAULT_EVENT_MINUTES } from "./duration";
+import type { ExternalEvent } from "./externalEvents";
 
 export const MINUTES_PER_DAY = 24 * 60;
 
@@ -26,14 +27,38 @@ export function dayMinutes(moment: Date, dayStart: Date, dayEnd: Date): number {
   return moment.getHours() * 60 + moment.getMinutes();
 }
 
+// A calendar event this short would be too thin to read or tap.
+const MIN_EXTERNAL_MINUTES = 15;
+
 export type BlockKind = "event" | "task" | "travel";
 
-export interface DayBlock {
+interface Span {
   id: string;
-  kind: BlockKind;
-  task: TaskRow;
   startMinutes: number;
   endMinutes: number;
+}
+
+// One of Aidha's own tasks or events, or an event from the phone's calendar.
+export type DayBlock = Span &
+  ({ kind: BlockKind; task: TaskRow } | { kind: "external"; external: ExternalEvent });
+
+// The blocks for timed calendar events touching the day, clipped to it. All-day
+// events don't belong on the hour grid and are left out.
+export function buildExternalBlocks(events: ExternalEvent[], dayStart: Date, dayEnd: Date): DayBlock[] {
+  return events
+    .filter((e) => !e.allDay && new Date(e.start) < dayEnd && new Date(e.end) >= dayStart)
+    .filter((e) => new Date(e.end) > dayStart || new Date(e.start) >= dayStart)
+    .map((external) => {
+      const startMinutes = dayMinutes(new Date(external.start), dayStart, dayEnd);
+      const endMinutes = Math.max(dayMinutes(new Date(external.end), dayStart, dayEnd), startMinutes + MIN_EXTERNAL_MINUTES);
+      return {
+        id: external.id,
+        kind: "external" as const,
+        external,
+        startMinutes,
+        endMinutes: Math.min(endMinutes, MINUTES_PER_DAY),
+      };
+    });
 }
 
 // Turns a day's tasks into the blocks drawn on the grid: one block per timed
@@ -75,10 +100,10 @@ export function buildDayBlocks(tasks: TaskRow[], dayStart: Date, dayEnd: Date): 
   return blocks;
 }
 
-export interface PositionedBlock extends DayBlock {
+export type PositionedBlock = DayBlock & {
   column: number;
   columnCount: number;
-}
+};
 
 // Side-by-side layout for overlapping blocks, the way a calendar app does it:
 // blocks that overlap (directly or through a chain of others) form a cluster,

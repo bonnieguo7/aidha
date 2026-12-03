@@ -4,6 +4,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import BarChart, { type Bar } from "../components/BarChart";
+import CalendarsCard from "../components/CalendarsCard";
 import MorningCheckInCard from "../components/MorningCheckInCard";
 import { monthlyCounts, weeklyCounts, type PeriodCount } from "../lib/accomplishments";
 import { useAuth } from "../lib/AuthContext";
@@ -118,6 +119,9 @@ export default function ProfileScreen({ navigation }: Props) {
           <MorningCheckInCard userId={session.user.id} reloadToken={reloadToken} />
         </>
       )}
+
+      <Text style={styles.sectionTitle}>Calendars</Text>
+      <CalendarsCard />
 
       <Text style={styles.sectionTitle}>Tasks & habits done</Text>
 

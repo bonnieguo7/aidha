@@ -1,6 +1,7 @@
 import {
   blockGeometry,
   buildDayBlocks,
+  buildExternalBlocks,
   dayMinutes,
   getDayBounds,
   layoutBlocks,
@@ -206,6 +207,40 @@ describe("buildDayBlocks", () => {
       day.end
     );
     expect(blocks[0].endMinutes).toBe(MINUTES_PER_DAY);
+  });
+});
+
+describe("buildExternalBlocks", () => {
+  const ext = (id: string, start: string, end: string, allDay = false) => ({
+    id,
+    eventId: id,
+    title: id,
+    start: new Date(start).toISOString(),
+    end: new Date(end).toISOString(),
+    allDay,
+    recurring: false,
+    location: null,
+    calendarTitle: "Work",
+    color: null,
+  });
+
+  it("places timed events, clipped to the day, and leaves all-day ones off the grid", () => {
+    const blocks = buildExternalBlocks(
+      [
+        ext("meeting", "2026-11-14T10:00:00", "2026-11-14T11:30:00"),
+        ext("overnight", "2026-11-13T23:00:00", "2026-11-14T01:00:00"),
+        ext("blip", "2026-11-14T15:00:00", "2026-11-14T15:00:00"),
+        ext("holiday", "2026-11-14T00:00:00", "2026-11-14T23:59:00", true),
+        ext("yesterday", "2026-11-13T22:00:00", "2026-11-14T00:00:00"),
+      ],
+      day.start,
+      day.end
+    );
+    expect(blocks.map((b) => [b.id, b.startMinutes, b.endMinutes])).toEqual([
+      ["meeting", 600, 690],
+      ["overnight", 0, 60],
+      ["blip", 900, 915],
+    ]);
   });
 });
 

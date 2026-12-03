@@ -1,8 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { getDayBounds } from "../lib/dayLayout";
+import { withoutDuplicates } from "../lib/externalEvents";
+import { useExternalEvents } from "../lib/useExternalEvents";
 import { supabase } from "../lib/supabase";
 import { colors } from "../lib/theme";
 import type { TaskRow } from "../types/task";
@@ -24,12 +26,13 @@ function dayTitle(date: Date, today: Date): string {
   return date.toLocaleDateString(undefined, { weekday: "long" });
 }
 
-function summarize(tasks: TaskRow[]): string {
+function summarize(tasks: TaskRow[], fromCalendar: number): string {
   const events = tasks.filter((t) => t.type === "event").length;
   const timedTasks = tasks.length - events;
   const parts = [
     events > 0 ? `${events} ${events === 1 ? "event" : "events"}` : null,
     timedTasks > 0 ? `${timedTasks} ${timedTasks === 1 ? "task" : "tasks"}` : null,
+    fromCalendar > 0 ? `${fromCalendar} from calendar` : null,
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(" · ") : "Nothing scheduled";
 }
@@ -91,8 +94,13 @@ export default function DayView({
     }, [date, load])
   );
 
+  const bounds = getDayBounds(date);
+  const calendar = useExternalEvents(bounds.start, bounds.end);
+  const external = useMemo(() => withoutDuplicates(calendar.events, tasks), [calendar.events, tasks]);
+
   async function handleRefresh() {
     setIsRefreshing(true);
+    calendar.reload();
     await load(date);
     setIsRefreshing(false);
   }
@@ -124,7 +132,7 @@ export default function DayView({
             {date.toLocaleDateString(undefined, { month: "long", day: "numeric" }).toUpperCase()}
           </Text>
           <Text style={styles.title}>{dayTitle(date, today)}</Text>
-          <Text style={styles.summary}>{isLoaded ? summarize(tasks) : " "}</Text>
+          <Text style={styles.summary}>{isLoaded ? summarize(tasks, external.length) : " "}</Text>
         </View>
 
         <View style={styles.headerRight}>
@@ -145,6 +153,7 @@ export default function DayView({
         <DayTimeline
           date={date}
           tasks={tasks}
+          external={external}
           isLoaded={isLoaded}
           isRefreshing={isRefreshing}
           onRefresh={handleRefresh}

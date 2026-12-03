@@ -14,7 +14,10 @@ import {
 } from "react-native";
 import CalendarMonthView, { dateKey } from "./CalendarMonthView";
 import DayView from "./DayView";
+import ExternalEventRow from "./ExternalEventRow";
 import { archivePastEvents } from "../lib/autoArchivePastEvents";
+import { coveredDays, eventsOnDay, withoutDuplicates } from "../lib/externalEvents";
+import { useExternalEvents } from "../lib/useExternalEvents";
 import { useAccomplishments } from "../lib/AccomplishmentsContext";
 import { completeTask } from "../lib/completeTask";
 import { ensureRecurringReminders } from "../lib/ensureRecurringReminders";
@@ -34,6 +37,9 @@ interface Section {
 
 // "day" is the 24-hour timeline for one day (the same view as Today's "Day").
 type EventView = "list" | "calendar" | "day";
+
+// How far ahead the Events list shows the phone's calendar events.
+const UPCOMING_DAYS = 14;
 
 interface Props {
   completed: boolean;
@@ -134,6 +140,8 @@ export default function TaskSectionList({
     if (completed) setEventView((view) => (view === "day" ? "calendar" : view));
   }, [completed]);
   const [selectedDate, setSelectedDate] = useState(() => new Date());
+  // The month the calendar grid is on.
+  const [visibleMonth, setVisibleMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [allTasks, setAllTasks] = useState<TaskRow[]>([]);
   // Calendar-only: every event regardless of is_completed, so the Tasks tab's
   // calendar still shows old events after they've auto-archived (see
@@ -160,6 +168,32 @@ export default function TaskSectionList({
     return set;
   }, [calendarSource]);
 
+  // Calendar events from the phone, for the grid's month and the coming weeks
+  // the list shows.
+  const today = new Date();
+  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const listEnd = new Date(today.getFullYear(), today.getMonth(), today.getDate() + UPCOMING_DAYS);
+  const monthFrom = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1);
+  const monthTo = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() + 1, 1);
+  const upcomingCalendar = useExternalEvents(todayStart, listEnd);
+  const monthCalendar = useExternalEvents(monthFrom, monthTo);
+  const monthExternal = useMemo(
+    () => (completed ? [] : withoutDuplicates(monthCalendar.events, calendarSource)),
+    [completed, monthCalendar.events, calendarSource]
+  );
+  // The day an event is listed under: its start, or today if it began earlier.
+  const shownDay = (start: string) => {
+    const day = new Date(Math.max(new Date(start).getTime(), todayStart.getTime()));
+    return new Date(day.getFullYear(), day.getMonth(), day.getDate());
+  };
+  const upcomingExternal = completed
+    ? []
+    : withoutDuplicates(upcomingCalendar.events, allTasks)
+        .filter((e) => new Date(e.end) > today)
+        .sort((a, b) => shownDay(a.start).getTime() - shownDay(b.start).getTime() || Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start));
+  const selectedExternal = eventsOnDay(monthExternal, selectedDate);
+  const markedDates = useMemo(() => new Set([...eventDates, ...coveredDays(monthExternal)]), [eventDates, monthExternal]);
+
   const selectedDateEvents = useMemo(() => {
     const key = dateKey(selectedDate);
     return calendarSource
@@ -171,6 +205,7 @@ export default function TaskSectionList({
   // agenda for a day you can no longer see - jump to "today" if it's back in
   // view, otherwise the 1st of the new month, so the agenda always matches the grid.
   function handleCalendarMonthChange(monthStart: Date) {
+    setVisibleMonth(monthStart);
     const now = new Date();
     if (monthStart.getFullYear() === now.getFullYear() && monthStart.getMonth() === now.getMonth()) {
       setSelectedDate(now);
@@ -378,7 +413,7 @@ export default function TaskSectionList({
               grab the drag before the grid ever sees it. */}
           <View style={styles.calendarGridWrap}>
             <CalendarMonthView
-              eventDates={eventDates}
+              eventDates={markedDates}
               selectedDate={selectedDate}
               onSelectDate={setSelectedDate}
               onMonthChange={handleCalendarMonthChange}
@@ -409,14 +444,21 @@ export default function TaskSectionList({
                 </Pressable>
               )}
             </View>
-            {selectedDateEvents.length === 0 ? (
+            {selectedDateEvents.length === 0 && selectedExternal.length === 0 ? (
               <Text style={styles.agendaEmptyText}>No events this day.</Text>
             ) : (
-              selectedDateEvents.map((item) => <View key={item.id}>{renderTaskRow(item)}</View>)
+              <>
+                {selectedDateEvents.map((item) => (
+                  <View key={item.id}>{renderTaskRow(item)}</View>
+                ))}
+                {selectedExternal.map((event) => (
+                  <ExternalEventRow key={event.id} event={event} day={selectedDate} />
+                ))}
+              </>
             )}
           </ScrollView>
         </View>
-      ) : sections.length === 0 ? (
+      ) : sections.length === 0 && !(viewMode === "event" && upcomingExternal.length > 0) ? (
         <View style={styles.centered}>
           <Text style={styles.emptyText}>{emptyText}</Text>
         </View>
@@ -432,6 +474,27 @@ export default function TaskSectionList({
             <Text style={styles.sectionHeader}>{section.title}</Text>
           )}
           renderItem={({ item }) => renderTaskRow(item)}
+          ListFooterComponent={
+            viewMode === "event" && upcomingExternal.length > 0 ? (
+              <View>
+                <Text style={styles.sectionHeader}>From your calendar · next {UPCOMING_DAYS} days</Text>
+                {upcomingExternal.map((event, i) => {
+                  const day = shownDay(event.start);
+                  const newDay = i === 0 || shownDay(upcomingExternal[i - 1].start).getTime() !== day.getTime();
+                  return (
+                    <View key={event.id}>
+                      {newDay && (
+                        <Text style={styles.externalDay}>
+                          {day.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}
+                        </Text>
+                      )}
+                      <ExternalEventRow event={event} day={day} />
+                    </View>
+                  );
+                })}
+              </View>
+            ) : null
+          }
           contentContainerStyle={styles.listContent}
         />
       )}
@@ -587,6 +650,11 @@ const styles = StyleSheet.create({
   subTabTextActive: {
     color: colors.onSurfaceInverse,
     fontWeight: "600",
+  },
+  externalDay: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginBottom: 4,
   },
   agendaHeader: {
     flexDirection: "row",

@@ -15,9 +15,12 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import DayView from "../components/DayView";
+import TodayCalendarSection from "../components/TodayCalendarSection";
 import TodayHabitsSection from "../components/TodayHabitsSection";
 import { useAccomplishments } from "../lib/AccomplishmentsContext";
 import { archivePastEvents } from "../lib/autoArchivePastEvents";
+import { eventsOnDay, withoutDuplicates } from "../lib/externalEvents";
+import { useExternalEvents } from "../lib/useExternalEvents";
 import { useHabits } from "../lib/useHabits";
 import { getCurrentUserLocation } from "../lib/locationPermission";
 import { completeTask } from "../lib/completeTask";
@@ -211,6 +214,12 @@ export default function TodayScreen({ navigation }: Props) {
   const now = useMemo(() => new Date(), [allTasks]);
   const groups = useMemo(() => buildTodayGroups(allTasks, now), [allTasks, now]);
   const flexibleTiers = useMemo(() => groupFlexibleByPriority(groups.flexibleList), [groups.flexibleList]);
+  // What's still ahead today in the phone's calendars.
+  const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const calendar = useExternalEvents(dayStart, new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+  const calendarToday = withoutDuplicates(eventsOnDay(calendar.events, now), allTasks).filter(
+    (e) => new Date(e.end) > now
+  );
 
   async function loadTasks(): Promise<TaskRow[]> {
     setError(null);
@@ -261,6 +270,7 @@ export default function TodayScreen({ navigation }: Props) {
   async function handleRefresh() {
     setIsRefreshing(true);
     habits.reload();
+    calendar.reload();
     const rows = await loadTasks();
     await refreshHeroDeparture(rows);
     setIsRefreshing(false);
@@ -413,10 +423,13 @@ export default function TodayScreen({ navigation }: Props) {
 
           {!hasAnything ? (
             <>
-              <View style={styles.emptyState}>
-                <Ionicons name="sparkles-outline" size={22} color={colors.textMuted} />
-                <Text style={styles.emptyText}>Nothing on deck today. Nice.</Text>
-              </View>
+              {calendarToday.length === 0 && (
+                <View style={styles.emptyState}>
+                  <Ionicons name="sparkles-outline" size={22} color={colors.textMuted} />
+                  <Text style={styles.emptyText}>Nothing on deck today. Nice.</Text>
+                </View>
+              )}
+              <TodayCalendarSection events={calendarToday} day={now} />
               {habitsSection}
             </>
           ) : (
@@ -487,6 +500,8 @@ export default function TodayScreen({ navigation }: Props) {
                   ))}
                 </Section>
               )}
+
+              <TodayCalendarSection events={calendarToday} day={now} />
 
               {habitsSection}
 

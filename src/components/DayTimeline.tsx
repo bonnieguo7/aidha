@@ -4,6 +4,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "r
 import {
   blockGeometry,
   buildDayBlocks,
+  buildExternalBlocks,
   dayMinutes,
   getDayBounds,
   layoutBlocks,
@@ -11,7 +12,9 @@ import {
   type BlockGeometry,
   type PositionedBlock,
 } from "../lib/dayLayout";
+import { openExternalEvent } from "../lib/deviceCalendar";
 import { itemEnd } from "../lib/duration";
+import { eventsOnDay, timeLabel, type ExternalEvent } from "../lib/externalEvents";
 import { colors } from "../lib/theme";
 import type { TaskRow } from "../types/task";
 
@@ -39,13 +42,15 @@ function isSameDay(a: Date, b: Date): boolean {
 interface Props {
   date: Date;
   tasks: TaskRow[];
+  // Events from the phone's calendars, shown read-only beside the tasks.
+  external: ExternalEvent[];
   isLoaded: boolean;
   isRefreshing: boolean;
   onRefresh: () => void;
   onOpenTask: (task: TaskRow) => void;
 }
 
-export default function DayTimeline({ date, tasks, isLoaded, isRefreshing, onRefresh, onOpenTask }: Props) {
+export default function DayTimeline({ date, tasks, external, isLoaded, isRefreshing, onRefresh, onOpenTask }: Props) {
   const scrollRef = useRef<ScrollView>(null);
   const [gridWidth, setGridWidth] = useState(0);
   const [now, setNow] = useState(() => new Date());
@@ -58,9 +63,10 @@ export default function DayTimeline({ date, tasks, isLoaded, isRefreshing, onRef
 
   const { start: dayStart, end: dayEnd } = useMemo(() => getDayBounds(date), [date]);
   const blocks = useMemo(
-    () => layoutBlocks(buildDayBlocks(tasks, dayStart, dayEnd)),
-    [tasks, dayStart, dayEnd]
+    () => layoutBlocks([...buildDayBlocks(tasks, dayStart, dayEnd), ...buildExternalBlocks(external, dayStart, dayEnd)]),
+    [tasks, external, dayStart, dayEnd]
   );
+  const allDay = useMemo(() => eventsOnDay(external, dayStart).filter((e) => e.allDay), [external, dayStart]);
   const showNowLine = isSameDay(date, now);
   const nowMinutes = dayMinutes(now, dayStart, dayEnd);
 
@@ -86,6 +92,27 @@ export default function DayTimeline({ date, tasks, isLoaded, isRefreshing, onRef
   }, [dayStart.getTime(), isLoaded]);
 
   return (
+    <View style={styles.scroll}>
+      {/* Pinned above the grid, so it stays in view however far the day is scrolled. */}
+      {allDay.length > 0 && (
+        <View style={styles.allDayRow}>
+          <Text style={styles.allDayLabel}>All day</Text>
+          <View style={styles.allDayList}>
+            {allDay.map((event) => (
+              <Pressable
+                key={event.id}
+                onPress={() => openExternalEvent(event)}
+                style={[styles.allDayChip, { borderLeftColor: event.color ?? colors.textMuted }]}
+                accessibilityRole="button"
+              >
+                <Text style={styles.allDayText} numberOfLines={1}>
+                  {event.title}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      )}
     <ScrollView
       ref={scrollRef}
       style={styles.scroll}
@@ -107,7 +134,7 @@ export default function DayTimeline({ date, tasks, isLoaded, isRefreshing, onRef
                 key={block.id}
                 block={block}
                 geometry={blockGeometry(block, PX_PER_MINUTE, gridWidth)}
-                onOpen={() => onOpenTask(block.task)}
+                onOpen={() => (block.kind === "external" ? openExternalEvent(block.external) : onOpenTask(block.task))}
               />
             ))}
         </View>
@@ -120,6 +147,7 @@ export default function DayTimeline({ date, tasks, isLoaded, isRefreshing, onRef
         )}
       </View>
     </ScrollView>
+    </View>
   );
 }
 
@@ -132,9 +160,32 @@ function BlockView({
   geometry: BlockGeometry;
   onOpen: () => void;
 }) {
+  const roomForTwoLines = geometry.height >= TWO_LINE_MIN_HEIGHT;
+
+  // A calendar event: outlined, in its calendar's color, to set it apart from
+  // Aidha's own.
+  if (block.kind === "external") {
+    const event = block.external;
+    const time = timeLabel(event, new Date(event.start));
+    return (
+      <Pressable onPress={onOpen} style={[styles.block, styles.externalBlock, geometry]}>
+        <View style={[styles.accentBar, { backgroundColor: event.color ?? colors.textMuted }]} />
+        <View style={styles.blockBody}>
+          <Text style={styles.blockTitle} numberOfLines={roomForTwoLines ? 2 : 1}>
+            {roomForTwoLines ? event.title : `${event.title} · ${time}`}
+          </Text>
+          {roomForTwoLines && (
+            <Text style={styles.blockMeta} numberOfLines={1}>
+              {time} · {event.calendarTitle}
+            </Text>
+          )}
+        </View>
+      </Pressable>
+    );
+  }
+
   const { task } = block;
   const done = task.is_completed;
-  const roomForTwoLines = geometry.height >= TWO_LINE_MIN_HEIGHT;
 
   if (block.kind === "travel") {
     const leaveBy = task.leaving_by ? new Date(task.leaving_by) : null;
@@ -229,6 +280,45 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     overflow: "hidden",
     flexDirection: "row",
+  },
+  externalBlock: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  allDayRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    paddingVertical: 6,
+    paddingRight: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  allDayLabel: {
+    width: GUTTER_WIDTH,
+    paddingRight: 8,
+    paddingTop: 5,
+    textAlign: "right",
+    fontSize: 11,
+    color: colors.textMuted,
+  },
+  allDayList: {
+    flex: 1,
+    gap: 4,
+  },
+  allDayChip: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderLeftWidth: 4,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+  },
+  allDayText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: colors.textPrimary,
   },
   eventBlock: {
     backgroundColor: colors.accentSoft,
