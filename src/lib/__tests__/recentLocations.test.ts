@@ -38,7 +38,7 @@ describe("rankRecentLocations", () => {
   });
 
   it("skips labels too long to fit on a chip", () => {
-    const address = "123 Some Very Long Street Name, Brooklyn, New York 11201";
+    const address = "123 Some Very Long Street Name Extension, Rear Entrance, Apartment 4B, Brooklyn, New York 11201";
     expect(rankRecentLocations(rows(address, "Equinox"))).toEqual(["Equinox"]);
   });
 

@@ -1,3 +1,5 @@
+import type { ChatChange } from "../../supabase/functions/_shared/chatChanges";
+
 export type TaskType = "event" | "task";
 export type DateCertainty = "exact" | "approximate" | "none";
 export type PlaceType = "specific_address" | "known_place" | "category" | "none";
@@ -59,7 +61,9 @@ export type ParseTaskResponse =
       // For a transit place: narrows the lookup to stations/airports.
       placeType?: "train_station" | "bus_station" | "subway_station" | "airport" | "ferry_terminal";
     }
-  | { type: "result"; data: ParsedTask };
+  | { type: "result"; data: ParsedTask }
+  // The user asked to act on things they already have ("I cleaned my room").
+  | { type: "changes"; changes: ChatChange[] };
 
 // Partial update returned by the edit-task Edge Function (mirrors the update_task tool
 // schema). A key is only present when the user's instruction asked to change it; a

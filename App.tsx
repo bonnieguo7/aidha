@@ -1,14 +1,16 @@
 import { Ionicons } from "@expo/vector-icons";
-import { NavigationContainer } from "@react-navigation/native";
-import { createBottomTabNavigator, type BottomTabBarButtonProps } from "@react-navigation/bottom-tabs";
+import { createNavigationContainerRef, NavigationContainer } from "@react-navigation/native";
+import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
+import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AccomplishmentsProvider } from "./src/lib/AccomplishmentsContext";
 import { AuthProvider, useAuth } from "./src/lib/AuthContext";
 import { colors } from "./src/lib/theme";
+import { useNudgeTaps } from "./src/lib/useNudgeTaps";
 import AuthScreen from "./src/screens/AuthScreen";
 import CompletedTasksScreen from "./src/screens/CompletedTasksScreen";
 import EditTaskScreen from "./src/screens/EditTaskScreen";
@@ -38,7 +40,9 @@ Notifications.setNotificationHandler({
 const TAB_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
   Today: "home-outline",
   Tasks: "list-outline",
+  "New Task": "add-circle-outline",
   Habits: "flame-outline",
+  Profile: "person-outline",
 };
 
 const screenOptions = {
@@ -57,23 +61,6 @@ const tabScreenOptions = ({ route }: { route: { name: string } }) => ({
   ),
 });
 
-// Renders the "New Task" tab as a raised circular button instead of the
-// normal icon+label tab item, replacing the default tabBarButton entirely -
-// it still receives the tab's own onPress, so it navigates like any other tab.
-function NewTaskTabButton({ onPress, accessibilityState }: BottomTabBarButtonProps) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel="New Task"
-      accessibilityState={accessibilityState}
-      style={styles.fabButton}
-    >
-      <Ionicons name="add" size={28} color={colors.onSurfaceInverse} />
-    </Pressable>
-  );
-}
-
 const Tab = createBottomTabNavigator();
 const TodayStack = createNativeStackNavigator<TasksStackParamList>();
 const TaskListStack = createNativeStackNavigator<TasksStackParamList>();
@@ -86,12 +73,6 @@ function TodayStackNavigator() {
       <TodayStack.Screen name="TodayList" component={TodayScreen} options={{ headerShown: false }} />
       <TodayStack.Screen name="EditTask" component={EditTaskScreen} />
       <TodayStack.Screen name="HabitDetail" component={HabitDetailScreen} />
-      <TodayStack.Screen name="Profile" component={ProfileScreen} options={{ title: "Profile" }} />
-      <TodayStack.Screen
-        name="CompletedTasks"
-        component={CompletedTasksScreen}
-        options={({ route }) => ({ title: route.params.title })}
-      />
     </TodayStack.Navigator>
   );
 }
@@ -120,6 +101,24 @@ function HabitsStackNavigator() {
   );
 }
 
+const ProfileStack = createNativeStackNavigator<TasksStackParamList>();
+
+function ProfileStackNavigator() {
+  return (
+    <ProfileStack.Navigator screenOptions={screenOptions}>
+      <ProfileStack.Screen name="ProfileHome" component={ProfileScreen} options={{ title: "Profile" }} />
+      {/* The lists behind the completed counts, and what they open. */}
+      <ProfileStack.Screen
+        name="CompletedTasks"
+        component={CompletedTasksScreen}
+        options={({ route }) => ({ title: route.params.title })}
+      />
+      <ProfileStack.Screen name="EditTask" component={EditTaskScreen} />
+      <ProfileStack.Screen name="HabitDetail" component={HabitDetailScreen} />
+    </ProfileStack.Navigator>
+  );
+}
+
 function SignOutButton() {
   const { signOut } = useAuth();
   return (
@@ -129,8 +128,16 @@ function SignOutButton() {
   );
 }
 
+const navigationRef = createNavigationContainerRef();
+
 function AppNavigator() {
   const { session, isLoading } = useAuth();
+  const [isNavigationReady, setNavigationReady] = useState(false);
+
+  // A tapped check-in or morning debrief opens the chat.
+  useNudgeTaps(isNavigationReady && Boolean(session), (open) => {
+    (navigationRef.navigate as (name: string, params: object) => void)("New Task", { open, at: Date.now() });
+  });
 
   if (isLoading) {
     return (
@@ -146,12 +153,13 @@ function AppNavigator() {
 
   return (
     <AccomplishmentsProvider>
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef} onReady={() => setNavigationReady(true)}>
       <Tab.Navigator initialRouteName="Today" screenOptions={tabScreenOptions}>
         <Tab.Screen name="Today" component={TodayStackNavigator} options={{ headerShown: false }} />
-        <Tab.Screen name="New Task" component={NewTaskScreen} options={{ tabBarButton: NewTaskTabButton }} />
         <Tab.Screen name="Tasks" component={TaskListStackNavigator} options={{ headerShown: false }} />
+        <Tab.Screen name="New Task" component={NewTaskScreen} options={{ tabBarLabel: "New" }} />
         <Tab.Screen name="Habits" component={HabitsStackNavigator} options={{ headerShown: false }} />
+        <Tab.Screen name="Profile" component={ProfileStackNavigator} options={{ headerShown: false }} />
       </Tab.Navigator>
     </NavigationContainer>
     </AccomplishmentsProvider>
@@ -181,20 +189,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "600",
     marginRight: 12,
-  },
-  fabButton: {
-    top: -20,
-    alignSelf: "center",
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: colors.accent,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 4,
   },
 });

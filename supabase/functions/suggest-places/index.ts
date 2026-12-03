@@ -13,6 +13,8 @@ const GOOGLE_MAPS_API_KEY = Deno.env.get("GOOGLE_MAPS_API_KEY");
 // Search within roughly a metro area of the user.
 const SEARCH_RADIUS_METERS = 30_000;
 const MAX_RESULTS = 3;
+// A few more when looking for one particular place, since the app filters them.
+const MAX_MATCH_RESULTS = 5;
 
 // Google Places (New) types worth filtering to - transit places, where a bare
 // name search ("Amtrak") otherwise returns lounges, ticket offices and subway
@@ -22,6 +24,8 @@ const PLACE_TYPES = ["train_station", "bus_station", "subway_station", "airport"
 const requestSchema = z.object({
   query: z.string().trim().min(1).max(80),
   type: z.enum(PLACE_TYPES).optional().catch(undefined),
+  // "relevance" keeps Google's best-match order, for finding a named place.
+  order: z.enum(["distance", "relevance"]).optional().catch(undefined),
   near: z.object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) }),
 });
 
@@ -50,7 +54,7 @@ Deno.serve(async (req) => {
   if (!parsed.success) {
     return jsonResponse({ error: "Invalid request.", details: parsed.error.flatten() }, 400);
   }
-  const { query, near, type } = parsed.data;
+  const { query, near, type, order = "distance" } = parsed.data;
 
   try {
     const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
@@ -76,7 +80,12 @@ Deno.serve(async (req) => {
       console.error("suggest-places: Places error", { query, status: res.status, error });
       return jsonResponse({ places: [], error }, 200);
     }
-    const places = toPlaceSuggestions((data.places ?? []) as PlaceResult[], near, MAX_RESULTS);
+    const places = toPlaceSuggestions(
+      (data.places ?? []) as PlaceResult[],
+      near,
+      order === "relevance" ? MAX_MATCH_RESULTS : MAX_RESULTS,
+      order
+    );
     return jsonResponse({ places }, 200);
   } catch (err) {
     console.error("suggest-places: request failed", { query, err: String(err) });

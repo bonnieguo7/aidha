@@ -12,6 +12,8 @@ export interface NearbyPlace {
   name: string;
   address: string | null;
   distanceMeters: number | null;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 const MAX_OPTIONS = 6;
@@ -56,11 +58,17 @@ export function mergeLocationOptions(
 
 // Real places of the given kind ("Amtrak station") nearest the user. Empty if
 // location isn't available or the lookup fails - the usual places still show.
-export async function fetchNearbyPlaces(query: string, type?: string): Promise<NearbyPlace[]> {
+export async function fetchNearbyPlaces(
+  query: string,
+  type?: string,
+  // "distance" for "which one near me?"; "relevance" to find the particular
+  // place the words name.
+  order: "distance" | "relevance" = "distance"
+): Promise<NearbyPlace[]> {
   try {
     const near = await getCurrentUserLocation();
     if (!near) return [];
-    const { data, error } = await supabase.functions.invoke("suggest-places", { body: { query, near, ...(type ? { type } : {}) } });
+    const { data, error } = await supabase.functions.invoke("suggest-places", { body: { query, near, order, ...(type ? { type } : {}) } });
     if (error || !Array.isArray(data?.places)) return [];
     return data.places as NearbyPlace[];
   } catch {

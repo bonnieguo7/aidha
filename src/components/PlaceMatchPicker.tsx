@@ -1,0 +1,128 @@
+import { Ionicons } from "@expo/vector-icons";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import type { PlaceMatch } from "../lib/resolvePlace";
+import { colors } from "../lib/theme";
+
+// Under a new task's card: the real place found for what the user typed, with
+// any other likely ones and the option to keep their own words.
+export default function PlaceMatchPicker({
+  typed,
+  finding,
+  matches,
+  selected,
+  onSelect,
+}: {
+  typed: string;
+  finding: boolean;
+  matches: PlaceMatch[];
+  // Index into matches, or -1 to keep what was typed.
+  selected: number;
+  onSelect: (index: number) => void;
+}) {
+  if (finding) {
+    return (
+      <View style={styles.status}>
+        <ActivityIndicator size="small" color={colors.textSecondary} />
+        <Text style={styles.statusText}>Finding "{typed}"…</Text>
+      </View>
+    );
+  }
+  if (matches.length === 0) {
+    return (
+      <View style={styles.status}>
+        <Ionicons name="alert-circle-outline" size={15} color={colors.warning} />
+        <Text style={styles.statusText}>Couldn't find that place, so it'll be saved as you typed it.</Text>
+      </View>
+    );
+  }
+
+  const options = [
+    ...matches.map((m, index) => ({ index, title: m.name, detail: m.address })),
+    { index: -1, title: "Keep what I typed", detail: typed },
+  ];
+  return (
+    <View style={styles.card}>
+      <Text style={styles.heading}>Location</Text>
+      {options.map((option, i) => {
+        const isSelected = option.index === selected;
+        return (
+          <Pressable
+            key={option.index}
+            onPress={() => onSelect(option.index)}
+            style={[styles.row, i > 0 && styles.rowBorder]}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: isSelected }}
+          >
+            <Ionicons
+              name={isSelected ? "radio-button-on" : "radio-button-off"}
+              size={18}
+              color={isSelected ? colors.accent : colors.textMuted}
+            />
+            <View style={styles.flex}>
+              <Text style={styles.title}>{option.title}</Text>
+              {option.detail && (
+                <Text style={styles.detail} numberOfLines={2}>
+                  {option.detail}
+                </Text>
+              )}
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  status: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 10,
+    marginLeft: 4,
+  },
+  statusText: {
+    flexShrink: 1,
+    fontSize: 13,
+    color: colors.textSecondary,
+  },
+  card: {
+    marginTop: 10,
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 12,
+    paddingTop: 10,
+  },
+  heading: {
+    fontSize: 11,
+    fontWeight: "700",
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
+    color: colors.textMuted,
+  },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 10,
+  },
+  rowBorder: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  flex: {
+    flex: 1,
+  },
+  title: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: colors.textPrimary,
+  },
+  detail: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 1,
+  },
+});

@@ -296,8 +296,10 @@ export default function TodayScreen({ navigation }: Props) {
     ]);
   }
 
+  // Profile is its own tab, outside this stack - same cross-navigator call as
+  // goToCalendar below.
   function openProfile() {
-    navigation.navigate("Profile");
+    (navigation.getParent() as any)?.navigate("Profile");
   }
 
   async function handleHabitCheckIn(habit: HabitRow) {
@@ -421,6 +423,10 @@ export default function TodayScreen({ navigation }: Props) {
             <>
               {groups.hero && (
                 <HeroCard
+                  // Keyed by task so the next hero mounts fresh - otherwise it
+                  // inherits the previous card's finished fade-out (opacity 0)
+                  // and renders as an invisible block of empty space.
+                  key={groups.hero.id}
                   task={groups.hero}
                   reason={groups.heroReason}
                   now={now}

@@ -1,5 +1,6 @@
 import { z } from "https://esm.sh/zod@3.23.8";
 import { corsHeaders } from "../_shared/cors.ts";
+import { describeContext, validateChanges, type ChatContext } from "../_shared/chatChanges.ts";
 import { describeToday, upcomingDays } from "../_shared/dateContext.ts";
 import { durationWithEstimate } from "../_shared/duration.ts";
 import { resolveTopic, sanitizeSuggestions } from "../_shared/suggestions.ts";
@@ -103,6 +104,58 @@ const EXTRACT_TASK_TOOL = {
     required: ["type", "title", "date_certainty", "requires_downtime", "needs_clarification"],
   },
 };
+
+const CHANGE_ITEMS_TOOL = {
+  name: "change_items",
+  description:
+    "Change things the user already has, from the list in the system prompt: mark a task or event done, check off a habit, or move a task or event to a new time. The app shows the changes for the user to confirm.",
+  input_schema: {
+    type: "object",
+    properties: {
+      changes: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            action: { type: "string", enum: ["complete", "check_in", "reschedule"] },
+            ref: { type: "string", description: "The ref from the list, e.g. 't3' or 'h1'." },
+            date: {
+              type: ["string", "null"],
+              description: "check_in only: the day the habit was done, 'YYYY-MM-DD'. Null means today.",
+            },
+            datetime: {
+              type: ["string", "null"],
+              description:
+                "reschedule only: the new local 'YYYY-MM-DDTHH:mm:ss'. Keep the item's current date when only a time is given, and its current time when only a day is given.",
+            },
+          },
+          required: ["action", "ref"],
+        },
+      },
+    },
+    required: ["changes"],
+  },
+};
+
+function changeRules(context: ChatContext): string {
+  return `
+
+The user already has these items:
+${describeContext(context)}
+
+Acting on existing items: when the user reports having done something on this
+list, or asks to mark it done, check it off or move it, call change_items with
+the matching refs instead of extract_task - several changes at once if they
+mention several. Examples: "I cleaned my room" -> check_in that habit;
+"went to the gym yesterday" -> check_in with yesterday's date; "paid the rent"
+-> complete that task; "move dinner to 8" -> reschedule that event to 20:00 on
+its current date; "push the bank call to Friday" -> reschedule. A habit is
+always check_in, a task or event is complete or reschedule. For anything NOT
+on the list, or a new thing to remember ("remind me to...", "I have a dentist
+appointment Friday"), use extract_task as usual. If you can't tell which item
+they mean, ask with ask_question, offering the likely titles as
+suggested_replies. You cannot delete or rename items from here.`;
+}
 
 const ASK_QUESTION_TOOL = {
   name: "ask_question",
@@ -388,7 +441,35 @@ const messageSchema = z.object({
   content: z.string().min(1),
 });
 
+const contextSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        ref: z.string().max(8),
+        type: z.enum(["task", "event"]),
+        title: z.string().max(200),
+        when: z.string().max(20).nullable(),
+        repeats: z.boolean(),
+      })
+    )
+    .max(80),
+  habits: z
+    .array(
+      z.object({
+        ref: z.string().max(8),
+        title: z.string().max(200),
+        cadence: z.enum(["daily", "weekly", "monthly"]),
+        done: z.number(),
+        target: z.number(),
+      })
+    )
+    .max(40),
+});
+
 const requestSchema = z.object({
+  // What the user already has, so the chat can act on it. Older app versions
+  // don't send it, and then the chat only creates new things.
+  context: contextSchema.optional().catch(undefined),
   messages: z.array(messageSchema).min(1, "messages must not be empty"),
   current_datetime: z.string().min(1, "current_datetime is required"),
   timezone: z.string().min(1, "timezone is required"),
@@ -549,6 +630,8 @@ Deno.serve(async (req) => {
   }
 
   const { messages, current_datetime, timezone } = parsedRequest.data;
+  const context = parsedRequest.data.context as ChatContext | undefined;
+  const canChange = Boolean(context && (context.items.length > 0 || context.habits.length > 0));
   const userTurnCount = messages.filter((m) => m.role === "user").length;
   const mustFinalize = userTurnCount >= MAX_USER_TURNS;
 
@@ -564,10 +647,16 @@ Deno.serve(async (req) => {
       body: JSON.stringify({
         model: ANTHROPIC_MODEL,
         max_tokens: 1024,
-        system: buildSystemPrompt(current_datetime, timezone),
+        system: buildSystemPrompt(current_datetime, timezone) + (canChange ? changeRules(context!) : ""),
         messages: messages.map((m) => ({ role: m.role, content: m.content })),
-        tools: [EXTRACT_TASK_TOOL, ASK_QUESTION_TOOL],
-        tool_choice: mustFinalize ? { type: "tool", name: "extract_task" } : { type: "auto" },
+        // Out of turns, it has to act: save something new, or (when the user's
+        // items were sent) change an existing one.
+        tools: [EXTRACT_TASK_TOOL, ...(canChange ? [CHANGE_ITEMS_TOOL] : []), ASK_QUESTION_TOOL],
+        tool_choice: !mustFinalize
+          ? { type: "auto" }
+          : canChange
+            ? { type: "any" }
+            : { type: "tool", name: "extract_task" },
       }),
     });
   } catch (err) {
@@ -580,6 +669,26 @@ Deno.serve(async (req) => {
   }
 
   const anthropicData = await anthropicResponse.json();
+
+  const changeBlocks = (anthropicData.content ?? []).filter(
+    (block: { type: string; name?: string }) => block.type === "tool_use" && block.name === "change_items"
+  );
+  if (canChange && changeBlocks.length > 0) {
+    const raw = changeBlocks.flatMap((block: { input?: { changes?: unknown } }) =>
+      Array.isArray(block.input?.changes) ? block.input!.changes : []
+    );
+    const changes = validateChanges(raw, context!, current_datetime.slice(0, 10));
+    if (changes.length > 0) return jsonResponse({ type: "changes", changes }, 200);
+    return jsonResponse(
+      {
+        type: "question",
+        question: "I couldn't match that to anything on your list. What would you like to change?",
+        topic: "other",
+        suggestions: [],
+      },
+      200
+    );
+  }
 
   const askQuestionBlock = anthropicData.content?.find(
     (block: { type: string; name?: string }) => block.type === "tool_use" && block.name === "ask_question"

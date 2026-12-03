@@ -4,13 +4,14 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import BarChart, { type Bar } from "../components/BarChart";
+import MorningCheckInCard from "../components/MorningCheckInCard";
 import { monthlyCounts, weeklyCounts, type PeriodCount } from "../lib/accomplishments";
 import { useAuth } from "../lib/AuthContext";
 import { countUndatedCompletions, fetchCompletionTimes } from "../lib/fetchAccomplishments";
 import { colors } from "../lib/theme";
 import type { TasksStackParamList } from "../navigation/types";
 
-type Props = NativeStackScreenProps<TasksStackParamList, "Profile">;
+type Props = NativeStackScreenProps<TasksStackParamList, "ProfileHome">;
 
 const WEEKS = 8;
 const MONTHS = 6;
@@ -46,6 +47,7 @@ export default function ProfileScreen({ navigation }: Props) {
   const [selectedWeek, setSelectedWeek] = useState<number | null>(null);
   const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
   const loadId = useRef(0);
+  const [reloadToken, setReloadToken] = useState(0);
 
   const load = useCallback(async () => {
     const id = ++loadId.current;
@@ -77,6 +79,7 @@ export default function ProfileScreen({ navigation }: Props) {
 
   async function handleRefresh() {
     setIsRefreshing(true);
+    setReloadToken((n) => n + 1);
     await load();
     setIsRefreshing(false);
   }
@@ -108,6 +111,13 @@ export default function ProfileScreen({ navigation }: Props) {
           </Text>
         </View>
       </View>
+
+      {session && (
+        <>
+          <Text style={styles.sectionTitle}>Check-ins</Text>
+          <MorningCheckInCard userId={session.user.id} reloadToken={reloadToken} />
+        </>
+      )}
 
       <Text style={styles.sectionTitle}>Tasks & habits done</Text>
 

@@ -14,8 +14,8 @@ export type TasksStackParamList = {
   // The Habits tab: the list of habits, and the page for starting a new one.
   HabitsHome: undefined;
   NewHabit: undefined;
-  // Only registered in the Today stack - opened from Today's avatar and gear.
-  Profile: undefined;
+  // The Profile tab's first screen.
+  ProfileHome: undefined;
   // Tasks completed in [start, end) - ISO strings, since route params should
   // stay serializable. `title` names the period ("This week", "October").
   CompletedTasks: { title: string; start: string; end: string };

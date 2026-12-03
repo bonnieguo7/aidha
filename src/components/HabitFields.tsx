@@ -1,9 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { EditorActions, FieldRow, SegmentedControl, fieldEditorStyles } from "./FieldEditorUI";
 import TimePickerField from "./TimePickerField";
 import { cadenceLabel, finalizeHabit, formatReminderTime, MAX_TARGET } from "../lib/habits";
+import { fetchCheckinSettings } from "../lib/morningCheckin";
 import { notesPreview } from "../lib/notes";
 import { ensureNotificationPermission } from "../lib/notifications";
 import { colors } from "../lib/theme";
@@ -26,6 +27,13 @@ export default function HabitFields({
   hideTitle?: boolean;
 }) {
   const [expanded, setExpanded] = useState<string | null>(null);
+  // Daily check-ins stand in for habit reminders, so say so.
+  const [checkInsOn, setCheckInsOn] = useState(false);
+  useEffect(() => {
+    fetchCheckinSettings()
+      .then((s) => setCheckInsOn(Boolean(s && s.check_ins !== "off")))
+      .catch(() => {});
+  }, []);
   const [saving, setSaving] = useState(false);
   const [titleDraft, setTitleDraft] = useState(habit.title);
   const [cadenceDraft, setCadenceDraft] = useState<HabitCadence>(habit.cadence);
@@ -146,6 +154,9 @@ export default function HabitFields({
         expanded={expanded === "reminder"}
         onToggle={() => toggle("reminder")}
       >
+        {checkInsOn && (
+          <Text style={styles.paused}>Paused while daily check-ins are on (see Profile).</Text>
+        )}
         <Text style={styles.hint}>
           {habit.cadence === "daily"
             ? "Reminds you at this time on days you haven't done it yet."
@@ -212,6 +223,12 @@ const styles = StyleSheet.create({
   },
   disabled: {
     opacity: 0.4,
+  },
+  paused: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: colors.warning,
+    marginBottom: 6,
   },
   hint: {
     fontSize: 13,

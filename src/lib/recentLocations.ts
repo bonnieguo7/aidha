@@ -2,9 +2,9 @@ import { supabase } from "./supabase";
 
 const MAX_LOCATION_SUGGESTIONS = 4;
 const HISTORY_LIMIT = 200;
-// Same cutoff the server applies to model-written suggestions - a full street
-// address wraps into a paragraph on a chip.
-const MAX_LABEL_LENGTH = 40;
+// Room for a found place's "Name, street, town"; anything longer wraps into a
+// paragraph on a chip.
+const MAX_LABEL_LENGTH = 80;
 
 interface LocationRow {
   location_raw_text: string | null;

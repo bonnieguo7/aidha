@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect, useNavigation, type NavigationProp, type ParamListBase } from "@react-navigation/native";
-import { useCallback, useRef, useState } from "react";
+import { useFocusEffect, useNavigation, useRoute, type NavigationProp, type ParamListBase } from "@react-navigation/native";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -13,20 +13,28 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useAccomplishments } from "../lib/AccomplishmentsContext";
 import { useAuth } from "../lib/AuthContext";
+import { applyChanges, describeChange, loadChatSnapshot, type ChangeLine, type ChatChange, type ChatSnapshot } from "../lib/chatChanges";
 import { localIsoNow, localNaiveToUtcIso } from "../lib/localDatetime";
 import { getCurrentUserLocation } from "../lib/locationPermission";
 import { canSaveManualTask, createBlankTask, finalizeManualTask } from "../lib/manualTask";
 import { fetchNearbyPlaces, mergeLocationOptions, type ReplyOption } from "../lib/placeSuggestions";
 import { effectivePriority } from "../lib/priority";
 import { fetchRecentLocations } from "../lib/recentLocations";
+import { refreshHabitReminders } from "../lib/habitReminders";
+import { findPlace, shouldResolvePlace, withPlace, type PlaceMatch } from "../lib/resolvePlace";
 import { updateDepartureForTask } from "../lib/scheduleDeparture";
 import { supabase } from "../lib/supabase";
 import { syncDueNotification } from "../lib/syncDueNotification";
 import { colors } from "../lib/theme";
 import type { ConversationTurn, ParsedTask, ParseTaskResponse, TaskRow } from "../types/task";
+import ChangesCard from "../components/ChangesCard";
+import ChatSummary from "../components/ChatSummary";
+import CheckInPanel from "../components/CheckInPanel";
 import TaskCard from "../components/TaskCard";
 import PendingTaskFields from "../components/PendingTaskFields";
+import PlaceMatchPicker from "../components/PlaceMatchPicker";
 
 const OPENING_QUESTION = "What's on your mind?";
 const CONFIRMATION_MESSAGE = "Got it, here's what I've got:";
@@ -47,6 +55,14 @@ export default function NewTaskScreen() {
   const [isSending, setIsSending] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [result, setResult] = useState<ParsedTask | null>(null);
+  // The real places found for the result's location, and which one to use
+  // (-1 keeps what the user typed).
+  // `query` is what they were found for.
+  const [places, setPlaces] = useState<{ query: string | null; matches: PlaceMatch[]; selected: number }>({
+    query: null,
+    matches: [],
+    selected: -1,
+  });
   const [error, setError] = useState<string | null>(null);
   // Likely answers the model offered for its latest question, shown as
   // tappable buttons above the input bar. Purely a shortcut - the text field
@@ -60,6 +76,17 @@ export default function NewTaskScreen() {
   // The user's usual places, offered as the answer buttons whenever the model
   // asks where something is. Kept on the device - never sent to the model.
   const [recentLocations, setRecentLocations] = useState<string[]>([]);
+  // Changes to existing items the AI proposed, waiting for Confirm.
+  const [pending, setPending] = useState<{ changes: ChatChange[]; lines: ChangeLine[]; snapshot: ChatSnapshot } | null>(null);
+  const [isApplying, setIsApplying] = useState(false);
+  // Where the conversation the AI sees begins: after changes are confirmed or
+  // cancelled, the earlier turns stay on screen but aren't sent again, so a
+  // finished request can't be acted on twice.
+  const historyStart = useRef(0);
+  const chatScroll = useRef<ScrollView>(null);
+  // Bumped when the chat changes something, so the summary rebuilds.
+  const [summaryToken, setSummaryToken] = useState(0);
+  const { recordCompletion, recordCheckin, refresh: refreshAccomplishments } = useAccomplishments();
 
   useFocusEffect(
     useCallback(() => {
@@ -73,6 +100,44 @@ export default function NewTaskScreen() {
   const [isManual, setIsManual] = useState(false);
   const [manualTask, setManualTask] = useState<ParsedTask>(createBlankTask);
 
+  // Set when a check-in notification opened the chat.
+  const params = useRoute().params as { open?: "checkin" | "debrief"; at?: number } | undefined;
+  const [showCheckIn, setShowCheckIn] = useState(false);
+  useEffect(() => {
+    if (!params?.at) return;
+    resetScreen();
+    setShowCheckIn(params.open === "checkin");
+    // Runs once per tapped notification.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params?.at]);
+
+  // Look up the actual place whenever the result's location changes.
+  const typedPlace = result?.location && shouldResolvePlace(result.location) ? result.location.raw_text : null;
+  useEffect(() => {
+    setPlaces({ query: null, matches: [], selected: -1 });
+    if (!typedPlace) return;
+    let current = true;
+    findPlace(typedPlace)
+      .catch(() => [])
+      .then((matches) => {
+        if (current) setPlaces({ query: typedPlace, matches, selected: matches.length > 0 ? 0 : -1 });
+      });
+    return () => {
+      current = false;
+    };
+  }, [typedPlace]);
+  const isFindingPlace = typedPlace !== null && places.query !== typedPlace;
+  const chosenPlace = (!isFindingPlace && places.matches[places.selected]) || null;
+  // What's shown and saved: the result with the found place as its location.
+  const shownResult = result ? withPlace(result, chosenPlace) : null;
+
+  // Edits are made to what's shown; an untouched location keeps the user's
+  // words underneath, so it isn't searched for all over again.
+  function handleResultEdit(updated: ParsedTask) {
+    const untouched = updated.location?.raw_text === shownResult?.location?.raw_text;
+    setResult(untouched && result ? { ...updated, location: result.location } : updated);
+  }
+
   // Shared by both a typed reply and a tapped suggestion - either way, the
   // new turn already has its content decided by the caller, this just sends
   // the updated conversation and handles whatever comes back.
@@ -81,14 +146,19 @@ export default function NewTaskScreen() {
     setSuggestions([]);
     setIsFindingPlaces(false);
     const thisQuestion = ++questionId.current;
+    setPending(null);
     setIsSending(true);
 
     try {
+      // What the user already has, so a reply can act on it ("paid rent"). If
+      // it can't be loaded the chat still creates new things.
+      const snapshot = await loadChatSnapshot().catch(() => null);
       const { data, error: fnError } = await supabase.functions.invoke("parse-task", {
         body: {
-          messages: nextMessages,
+          messages: nextMessages.slice(historyStart.current),
           current_datetime: localIsoNow(),
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          ...(snapshot ? { context: snapshot.context } : {}),
         },
       });
 
@@ -115,6 +185,15 @@ export default function NewTaskScreen() {
           setSuggestions((response.suggestions ?? []).map((text) => ({ text })));
         }
         setMessages([...nextMessages, { role: "assistant", content: response.question }]);
+      } else if (response.type === "changes") {
+        const now = new Date();
+        const usable = snapshot ? response.changes.filter((c) => describeChange(c, snapshot, now)) : [];
+        if (!snapshot || usable.length === 0) {
+          setMessages([...nextMessages, { role: "assistant", content: "I couldn't match that to anything on your list." }]);
+        } else {
+          setPending({ changes: usable, lines: usable.map((c) => describeChange(c, snapshot, now)!), snapshot });
+          setMessages([...nextMessages, { role: "assistant", content: "Here's what I'll change:" }]);
+        }
       } else {
         setResult(response.data);
       }
@@ -142,12 +221,36 @@ export default function NewTaskScreen() {
     sendMessages(nextMessages);
   }
 
+  // Closes off a proposed change with a reply from Aidha.
+  function finishChanges(reply: string) {
+    setPending(null);
+    setMessages((prev) => {
+      const next: ConversationTurn[] = [...prev, { role: "assistant", content: reply }];
+      historyStart.current = next.length;
+      return next;
+    });
+  }
+
+  async function handleConfirmChanges() {
+    if (!pending || isApplying) return;
+    setIsApplying(true);
+    const outcome = await applyChanges(pending.changes, pending.snapshot, new Date());
+    setIsApplying(false);
+    outcome.completedTasks.forEach(recordCompletion);
+    for (const checkin of outcome.checkins) {
+      if (checkin.today) recordCheckin(checkin.habit.cadence, checkin.progress);
+      else refreshAccomplishments();
+    }
+    setSummaryToken((n) => n + 1);
+    finishChanges([...outcome.done, ...outcome.failed].join("\n") || "Nothing needed changing.");
+  }
+
   // Saves a finished task and sets up its reminders. Shared by the AI chat flow
   // and the manual form, so a hand-built task gets exactly the same "at the
   // time" and "leaving by" reminders. Returns the saved row (as it stands after
   // the reminders were set up, so it already has its leaving-by time), or null
   // if it couldn't be saved.
-  async function saveTask(task: ParsedTask, rawInput: string): Promise<TaskRow | null> {
+  async function saveTask(task: ParsedTask, rawInput: string, place: PlaceMatch | null = null): Promise<TaskRow | null> {
     if (!session) return null;
     setIsSaving(true);
     setError(null);
@@ -163,6 +266,8 @@ export default function NewTaskScreen() {
         date_certainty: task.date_certainty,
         location_raw_text: task.location?.raw_text ?? null,
         location_place_type: task.location?.place_type ?? null,
+        // A found place comes with its address and position.
+        ...(place ? { resolved_address: place.address, latitude: place.latitude, longitude: place.longitude } : {}),
         recurring_frequency: task.recurring?.frequency ?? null,
         recurring_detail: task.recurring?.interval_detail ?? null,
         priority: effectivePriority(task),
@@ -205,6 +310,8 @@ export default function NewTaskScreen() {
     }
 
     setIsSaving(false);
+    // A new task changes what the day's check-ins should say.
+    refreshHabitReminders();
     Alert.alert(
       "Saved",
       departureSkipped
@@ -223,6 +330,9 @@ export default function NewTaskScreen() {
   }
 
   function resetScreen() {
+    setShowCheckIn(false);
+    historyStart.current = 0;
+    setPending(null);
     setMessages([]);
     setResult(null);
     setDraft("");
@@ -236,9 +346,9 @@ export default function NewTaskScreen() {
   }
 
   async function handleSave() {
-    if (!result) return;
+    if (!shownResult || isFindingPlace) return;
     const firstMessage = messages.find((m) => m.role === "user")?.content ?? "";
-    const saved = await saveTask(result, firstMessage);
+    const saved = await saveTask(shownResult, firstMessage, chosenPlace);
     if (saved) {
       resetScreen();
       openSavedTask(saved);
@@ -319,7 +429,17 @@ export default function NewTaskScreen() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
     >
-      <ScrollView contentContainerStyle={styles.chatContent} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        ref={chatScroll}
+        contentContainerStyle={styles.chatContent}
+        keyboardShouldPersistTaps="handled"
+        // Keeps the newest reply in view - the summary above can be long.
+        onContentSizeChange={() => {
+          if (messages.length > 0) chatScroll.current?.scrollToEnd({ animated: true });
+        }}
+      >
+        {showCheckIn ? <CheckInPanel key={summaryToken} /> : <ChatSummary reloadToken={summaryToken} />}
+
         <AssistantBubble>
           <Text style={styles.bubbleTextAssistant}>{OPENING_QUESTION}</Text>
         </AssistantBubble>
@@ -362,6 +482,15 @@ export default function NewTaskScreen() {
           </AssistantBubble>
         )}
 
+        {pending && !isSending && (
+          <ChangesCard
+            lines={pending.lines}
+            busy={isApplying}
+            onConfirm={handleConfirmChanges}
+            onCancel={() => finishChanges("Okay, I left things as they were.")}
+          />
+        )}
+
         {result && (
           <View style={styles.resultSection}>
             <View style={styles.introRow}>
@@ -369,8 +498,17 @@ export default function NewTaskScreen() {
                 <Text style={styles.bubbleTextAssistant}>{result.confirmation_note ?? CONFIRMATION_MESSAGE}</Text>
                 {!isEditingResult && (
                   <View style={styles.cardWrap}>
-                    <TaskCard task={result} />
+                    <TaskCard task={shownResult!} />
                   </View>
+                )}
+                {!isEditingResult && typedPlace && (
+                  <PlaceMatchPicker
+                    typed={typedPlace}
+                    finding={isFindingPlace}
+                    matches={places.matches}
+                    selected={places.selected}
+                    onSelect={(selected) => setPlaces((prev) => ({ ...prev, selected }))}
+                  />
                 )}
               </View>
               <View style={styles.cardActionsColumn}>
@@ -387,8 +525,8 @@ export default function NewTaskScreen() {
                 </Pressable>
                 <Pressable
                   onPress={handleSave}
-                  disabled={isSaving}
-                  style={[styles.cardActionButton, styles.cardActionConfirm, isSaving && styles.buttonDisabled]}
+                  disabled={isSaving || isFindingPlace}
+                  style={[styles.cardActionButton, styles.cardActionConfirm, (isSaving || isFindingPlace) && styles.buttonDisabled]}
                   hitSlop={4}
                 >
                   {isSaving ? (
@@ -402,7 +540,7 @@ export default function NewTaskScreen() {
 
             {isEditingResult && (
               <View style={styles.editorWrap}>
-                <PendingTaskFields task={result} onChange={setResult} locationSuggestions={recentLocations} />
+                <PendingTaskFields task={shownResult!} onChange={handleResultEdit} locationSuggestions={recentLocations} />
               </View>
             )}
           </View>

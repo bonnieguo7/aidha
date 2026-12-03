@@ -5,6 +5,7 @@ import { completionMessage, countToday } from "./accomplishments";
 import { streakLabel, type HabitProgress } from "./habits";
 import { useAuth } from "./AuthContext";
 import { fetchCompletionTimes } from "./fetchAccomplishments";
+import { refreshHabitReminders } from "./habitReminders";
 import type { HabitCadence } from "../types/habit";
 import type { TaskRow } from "../types/task";
 
@@ -82,6 +83,8 @@ export function AccomplishmentsProvider({ children }: { children: ReactNode }) {
   const recordCompletion = useCallback(
     (task: TaskRow) => {
       // Only tasks count - an event can't be "done" in a way the app can verify.
+      // Whatever was completed, upcoming check-ins should stop counting it.
+      refreshHabitReminders();
       if (task.type !== "task") return;
       celebrate(completionMessage(countOne()));
     },

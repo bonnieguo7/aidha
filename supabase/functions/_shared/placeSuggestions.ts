@@ -18,6 +18,8 @@ export interface PlaceSuggestion {
   name: string;
   address: string | null;
   distanceMeters: number | null;
+  latitude: number | null;
+  longitude: number | null;
 }
 
 // Straight-line distance in meters.
@@ -42,9 +44,15 @@ function sameName(a: string, b: string): boolean {
 // Within this distance, results with overlapping names are one place listed twice.
 const DUPLICATE_RADIUS_METERS = 100;
 
-// Named places only, nearest first, at most `limit`. The same place listed
-// twice under overlapping names is shown once.
-export function toPlaceSuggestions(places: PlaceResult[], origin: Coords, limit: number): PlaceSuggestion[] {
+// Named places only, at most `limit`: nearest first, or in the search's own
+// best-match order. The same place listed twice under overlapping names is
+// shown once.
+export function toPlaceSuggestions(
+  places: PlaceResult[],
+  origin: Coords,
+  limit: number,
+  order: "distance" | "relevance" = "distance"
+): PlaceSuggestion[] {
   const candidates: (PlaceSuggestion & { at: Coords | null })[] = [];
   for (const place of places) {
     const name = place.displayName?.text?.trim();
@@ -55,10 +63,12 @@ export function toPlaceSuggestions(places: PlaceResult[], origin: Coords, limit:
       name,
       address: place.shortFormattedAddress ?? place.formattedAddress ?? null,
       distanceMeters: at ? Math.round(distanceMeters(origin, at)) : null,
+      latitude: at?.latitude ?? null,
+      longitude: at?.longitude ?? null,
       at,
     });
   }
-  candidates.sort((a, b) => (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity));
+  if (order === "distance") candidates.sort((a, b) => (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity));
 
   const kept: typeof candidates = [];
   for (const c of candidates) {

@@ -61,4 +61,15 @@ describe("toPlaceSuggestions", () => {
     expect(suggestions.map((s) => s.name)).toEqual(["Penn Station", "Penn Station"]);
     expect(suggestions[1].distanceMeters).toBeGreaterThan(10_000);
   });
+
+  it("keeps the search's own order when asked for the best match", () => {
+    const suggestions = toPlaceSuggestions(
+      [place("Far but right", 40.9, -73.5), place("Near", 40.749, -73.986)],
+      here,
+      5,
+      "relevance"
+    );
+    expect(suggestions.map((s) => s.name)).toEqual(["Far but right", "Near"]);
+    expect(suggestions[0].latitude).toBe(40.9);
+  });
 });
