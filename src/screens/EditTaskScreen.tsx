@@ -29,6 +29,7 @@ import { syncDueNotification } from "../lib/syncDueNotification";
 import { colors } from "../lib/theme";
 import DatePickerField from "../components/DatePickerField";
 import { DurationPicker, EditorActions, SegmentedControl } from "../components/FieldEditorUI";
+import SwipePages from "../components/SwipePages";
 import TimePickerField from "../components/TimePickerField";
 import type { TasksStackParamList } from "../navigation/types";
 import type {
@@ -708,7 +709,8 @@ function EditTaskScreenContent({ route, navigation }: Props) {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
     >
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      {/* The title and any error stay put above both pages. */}
+      <View style={styles.header}>
         <TextInput
           style={styles.titleInput}
           value={titleDraft}
@@ -724,277 +726,305 @@ function EditTaskScreenContent({ route, navigation }: Props) {
           multiline
           accessibilityLabel="Title"
         />
-        <View style={styles.typeRow}>
-          <SegmentedControl
-            options={[
-              { label: "Task", value: "task" as TaskType },
-              { label: "Event", value: "event" as TaskType },
-            ]}
-            value={taskData.type}
-            onChange={chooseType}
-          />
-        </View>
-
-        <Text style={styles.sectionLabel}>When</Text>
-        <View style={styles.card}>
-          <FieldRow
-            icon={hasDate ? "calendar-outline" : "alarm-outline"}
-            label="Date & time"
-            value={hasDate ? `${formatDateDisplay(taskData.datetime)} · ${formatTimeDisplay(taskData.datetime)}` : "None - tap to add"}
-            valueColor={hasDate ? undefined : colors.accent}
-            expanded={!!expanded.when}
-            onToggle={() => toggleField("when")}
-          >
-            <DatePickerField value={dateDraft} onChange={setDateDraft} />
-            <TimePickerField value={timeDraft} onChange={setTimeDraft} />
-            <View style={styles.editorFooter}>
-              <EditorActions onSave={handleSaveWhen} onCancel={() => closeField("when")} saving={busy("date")} />
-              {hasDate && (
-                <Pressable onPress={handleRemoveDate} disabled={busy("date")} hitSlop={8}>
-                  <Text style={styles.removeLink}>Remove date</Text>
-                </Pressable>
-              )}
-            </View>
-          </FieldRow>
-
-          {hasDate && (
-            <ChoiceRow icon="hourglass-outline" label="Duration">
-              <SegmentedControl
-                compact
-                options={[
-                  { label: "None", value: "none" },
-                  ...DURATION_PRESETS.map((m) => ({ label: formatDuration(m), value: String(m) })),
-                  {
-                    label: durationIsPreset ? "Other…" : formatDuration(taskData.duration_minutes!),
-                    value: "other",
-                  },
-                ]}
-                value={
-                  expanded.duration || !durationIsPreset
-                    ? "other"
-                    : taskData.duration_minutes === null
-                      ? "none"
-                      : String(taskData.duration_minutes)
-                }
-                onChange={(choice) => {
-                  if (choice === "other") {
-                    toggleField("duration");
-                    return;
-                  }
-                  closeField("duration");
-                  chooseDuration(choice === "none" ? null : Number(choice));
-                }}
-              />
-              {expanded.duration && (
-                <View style={styles.subEditor}>
-                  <DurationPicker value={durationDraft} onChange={setDurationDraft} />
-                  <EditorActions
-                    onSave={() => chooseDuration(durationDraft)}
-                    onCancel={() => closeField("duration")}
-                    saving={busy("duration")}
-                  />
-                </View>
-              )}
-            </ChoiceRow>
-          )}
-
-          <ChoiceRow
-            icon="repeat-outline"
-            label="Repeats"
-            summary={taskData.recurring_frequency ? describeRecurrence(taskData.recurring_frequency, taskData.recurring_detail, anchor) : undefined}
-            last
-          >
-            <SegmentedControl
-              compact
-              options={[
-                { label: "Never", value: NO_RECURRENCE },
-                { label: "Daily", value: "daily" as RecurringFrequency },
-                { label: "Weekly", value: "weekly" as RecurringFrequency },
-                { label: "Monthly", value: "monthly" as RecurringFrequency },
-                { label: "Yearly", value: "yearly" as RecurringFrequency },
-              ]}
-              value={taskData.recurring_frequency ?? NO_RECURRENCE}
-              onChange={chooseRepeat}
-            />
-            {taskData.recurring_frequency === "weekly" && (
-              <View style={styles.weekdays}>
-                {WEEK_ORDER.map((day) => {
-                  const selected = weeklyDays(taskData.recurring_detail, anchor).includes(day);
-                  return (
-                    <Pressable
-                      key={day}
-                      onPress={() => toggleWeekday(day)}
-                      disabled={busy("recurrence")}
-                      style={[styles.weekday, selected && styles.weekdaySelected]}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: selected }}
-                      accessibilityLabel={WEEKDAY_LABELS[day]}
-                    >
-                      <Text style={[styles.weekdayText, selected && styles.weekdayTextSelected]}>
-                        {WEEKDAY_LABELS[day].charAt(0)}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            )}
-          </ChoiceRow>
-        </View>
-
-        <Text style={styles.sectionLabel}>Where</Text>
-        <View style={styles.card}>
-          <View style={[styles.locationRow, (taskData.resolved_address || taskData.leaving_by || taskData.leaving_by_error || (taskData.location_raw_text && taskData.datetime)) && styles.rowBorder]}>
-            <View style={styles.fieldIcon}>
-              <Ionicons name="location-outline" size={16} color={colors.textSecondary} />
-            </View>
-            <View style={styles.flex}>
-              <TextInput
-                style={styles.locationInput}
-                value={locationDraft}
-                onChangeText={setLocationDraft}
-                onFocus={() => setFocusedField("location")}
-                onBlur={() => {
-                  setFocusedField(null);
-                  commitLocation();
-                }}
-                onSubmitEditing={() => Keyboard.dismiss()}
-                returnKeyType="done"
-                placeholder="Add a place"
-                placeholderTextColor={colors.textMuted}
-                accessibilityLabel="Location"
-              />
-              {taskData.resolved_address && taskData.resolved_address !== taskData.location_raw_text && (
-                <Text style={styles.resolvedAddress} numberOfLines={2}>
-                  {taskData.resolved_address}
-                </Text>
-              )}
-            </View>
-            {taskData.location_raw_text && (
-              <Pressable
-                onPress={() => openInMaps(taskData.resolved_address ?? taskData.location_raw_text!)}
-                style={styles.mapsButton}
-                hitSlop={6}
-                accessibilityRole="button"
-                accessibilityLabel="Open in Maps"
-              >
-                <Ionicons name="navigate-outline" size={15} color={colors.accent} />
-                <Text style={styles.mapsText}>Maps</Text>
-              </Pressable>
-            )}
-          </View>
-
-          {/* Shows only when a "leaving by" reminder was never even attempted -
-              typically because location access wasn't available at save time,
-              which fails silently there by design (see NewTaskScreen). */}
-          {taskData.location_raw_text &&
-            taskData.datetime &&
-            !taskData.resolved_address &&
-            !taskData.leaving_by &&
-            !taskData.leaving_by_error && (
-              <FieldRow
-                icon="navigate-outline"
-                iconColor={colors.accent}
-                label="Leaving by"
-                value={isSettingUpDeparture ? "Setting up…" : "Tap to set up a reminder"}
-                valueColor={colors.accent}
-                expanded={false}
-                onToggle={handleSetupDeparture}
-                readOnly={isSettingUpDeparture}
-                bordered={false}
-              />
-            )}
-
-          {(taskData.leaving_by || taskData.leaving_by_error) && (
-            <FieldRow
-              icon="navigate-outline"
-              label="Leaving by"
-              value={
-                taskData.leaving_by_error
-                  ? isSettingUpDeparture
-                    ? "Retrying…"
-                    : "Unable to calculate - tap to retry"
-                  : formatTimeDisplay(taskData.leaving_by)
-              }
-              // The distance, starting point and directions go on their own
-              // lines under the time, so a long route isn't cut off.
-              details={taskData.leaving_by_error ? undefined : leavingByDetails(taskData)}
-              valueLines={2}
-              valueColor={taskData.leaving_by_error ? colors.warning : colors.accent}
-              expanded={false}
-              // A failed calculation can be retried by tapping the row; a
-              // successful one is display-only, and so is the row mid-retry.
-              onToggle={taskData.leaving_by_error ? handleSetupDeparture : () => {}}
-              readOnly={!taskData.leaving_by_error || isSettingUpDeparture}
-              bordered={false}
-            />
-          )}
-        </View>
-
-        <Text style={styles.sectionLabel}>Priority</Text>
-        <SegmentedControl
-          options={[
-            // "None" is only meaningful for an event; for a task, no priority
-            // simply means low, so Low is the way to say it.
-            ...(taskData.type === "task" ? [] : [{ label: "None", value: NO_PRIORITY }]),
-            { label: "Low", value: "low" as Priority },
-            { label: "Normal", value: "normal" as Priority },
-            { label: "High", value: "high" as Priority },
-          ]}
-          value={priorityValue}
-          onChange={choosePriority}
-        />
-
-        <Text style={styles.sectionLabel}>Notes</Text>
-        <TextInput
-          style={styles.notesInput}
-          value={notesDraft}
-          onChangeText={setNotesDraft}
-          onFocus={() => setFocusedField("notes")}
-          onBlur={() => {
-            setFocusedField(null);
-            commitNotes();
-          }}
-          placeholder="Things to bring, a door code, anything to remember"
-          placeholderTextColor={colors.textMuted}
-          multiline
-          textAlignVertical="top"
-          accessibilityLabel="Notes"
-        />
-
         {error && <Text style={styles.error}>{error}</Text>}
-
-        <Text style={styles.sectionLabel}>Ask AI</Text>
-        <Text style={styles.askHint}>Describe a change in your own words, like "move it to Friday at 3".</Text>
-        {askMessages.map((message, index) => (
-          <AskBubble key={index} role={message.role}>
-            {message.content}
-          </AskBubble>
-        ))}
-        {isAsking && (
-          <View style={[styles.askBubble, styles.askBubbleAssistant]}>
-            <ActivityIndicator size="small" color={colors.textSecondary} />
-          </View>
-        )}
-        {askError && <Text style={styles.error}>{askError}</Text>}
-      </ScrollView>
-
-      <View style={styles.askInputBar}>
-        <TextInput
-          style={styles.askInput}
-          placeholder="Change something..."
-          placeholderTextColor={colors.textMuted}
-          value={askDraft}
-          onChangeText={setAskDraft}
-          multiline
-        />
-        <Pressable
-          onPress={handleAskSend}
-          disabled={isAsking || !askDraft.trim()}
-          style={[styles.askSendButton, (isAsking || !askDraft.trim()) && styles.buttonDisabled]}
-        >
-          <Ionicons name="arrow-up" size={18} color={colors.onSurfaceInverse} />
-        </Pressable>
       </View>
+
+      <SwipePages
+        // The date picker swipes between months itself.
+        swipeEnabled={!expanded.when}
+        pages={[
+          {
+            key: "details",
+            label: "Details",
+            content: (
+              <View style={styles.flex}>
+                <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+                  <View style={styles.typeRow}>
+                    <SegmentedControl
+                      options={[
+                        { label: "Task", value: "task" as TaskType },
+                        { label: "Event", value: "event" as TaskType },
+                      ]}
+                      value={taskData.type}
+                      onChange={chooseType}
+                    />
+                  </View>
+
+                  <Text style={styles.sectionLabel}>When</Text>
+                  <View style={styles.card}>
+                    <FieldRow
+                      icon={hasDate ? "calendar-outline" : "alarm-outline"}
+                      label="Date & time"
+                      value={hasDate ? `${formatDateDisplay(taskData.datetime)} · ${formatTimeDisplay(taskData.datetime)}` : "None - tap to add"}
+                      valueColor={hasDate ? undefined : colors.accent}
+                      expanded={!!expanded.when}
+                      onToggle={() => toggleField("when")}
+                    >
+                      <DatePickerField value={dateDraft} onChange={setDateDraft} />
+                      <TimePickerField value={timeDraft} onChange={setTimeDraft} />
+                      <View style={styles.editorFooter}>
+                        <EditorActions onSave={handleSaveWhen} onCancel={() => closeField("when")} saving={busy("date")} />
+                        {hasDate && (
+                          <Pressable onPress={handleRemoveDate} disabled={busy("date")} hitSlop={8}>
+                            <Text style={styles.removeLink}>Remove date</Text>
+                          </Pressable>
+                        )}
+                      </View>
+                    </FieldRow>
+
+                    {hasDate && (
+                      <ChoiceRow icon="hourglass-outline" label="Duration">
+                        <SegmentedControl
+                          compact
+                          options={[
+                            { label: "None", value: "none" },
+                            ...DURATION_PRESETS.map((m) => ({ label: formatDuration(m), value: String(m) })),
+                            {
+                              label: durationIsPreset ? "Other…" : formatDuration(taskData.duration_minutes!),
+                              value: "other",
+                            },
+                          ]}
+                          value={
+                            expanded.duration || !durationIsPreset
+                              ? "other"
+                              : taskData.duration_minutes === null
+                                ? "none"
+                                : String(taskData.duration_minutes)
+                          }
+                          onChange={(choice) => {
+                            if (choice === "other") {
+                              toggleField("duration");
+                              return;
+                            }
+                            closeField("duration");
+                            chooseDuration(choice === "none" ? null : Number(choice));
+                          }}
+                        />
+                        {expanded.duration && (
+                          <View style={styles.subEditor}>
+                            <DurationPicker value={durationDraft} onChange={setDurationDraft} />
+                            <EditorActions
+                              onSave={() => chooseDuration(durationDraft)}
+                              onCancel={() => closeField("duration")}
+                              saving={busy("duration")}
+                            />
+                          </View>
+                        )}
+                      </ChoiceRow>
+                    )}
+
+                    <ChoiceRow
+                      icon="repeat-outline"
+                      label="Repeats"
+                      summary={taskData.recurring_frequency ? describeRecurrence(taskData.recurring_frequency, taskData.recurring_detail, anchor) : undefined}
+                      last
+                    >
+                      <SegmentedControl
+                        compact
+                        options={[
+                          { label: "Never", value: NO_RECURRENCE },
+                          { label: "Daily", value: "daily" as RecurringFrequency },
+                          { label: "Weekly", value: "weekly" as RecurringFrequency },
+                          { label: "Monthly", value: "monthly" as RecurringFrequency },
+                          { label: "Yearly", value: "yearly" as RecurringFrequency },
+                        ]}
+                        value={taskData.recurring_frequency ?? NO_RECURRENCE}
+                        onChange={chooseRepeat}
+                      />
+                      {taskData.recurring_frequency === "weekly" && (
+                        <View style={styles.weekdays}>
+                          {WEEK_ORDER.map((day) => {
+                            const selected = weeklyDays(taskData.recurring_detail, anchor).includes(day);
+                            return (
+                              <Pressable
+                                key={day}
+                                onPress={() => toggleWeekday(day)}
+                                disabled={busy("recurrence")}
+                                style={[styles.weekday, selected && styles.weekdaySelected]}
+                                accessibilityRole="checkbox"
+                                accessibilityState={{ checked: selected }}
+                                accessibilityLabel={WEEKDAY_LABELS[day]}
+                              >
+                                <Text style={[styles.weekdayText, selected && styles.weekdayTextSelected]}>
+                                  {WEEKDAY_LABELS[day].charAt(0)}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      )}
+                    </ChoiceRow>
+                  </View>
+
+                  <Text style={styles.sectionLabel}>Where</Text>
+                  <View style={styles.card}>
+                    <View style={[styles.locationRow, (taskData.resolved_address || taskData.leaving_by || taskData.leaving_by_error || (taskData.location_raw_text && taskData.datetime)) && styles.rowBorder]}>
+                      <View style={styles.fieldIcon}>
+                        <Ionicons name="location-outline" size={16} color={colors.textSecondary} />
+                      </View>
+                      <View style={styles.flex}>
+                        <TextInput
+                          style={styles.locationInput}
+                          value={locationDraft}
+                          onChangeText={setLocationDraft}
+                          onFocus={() => setFocusedField("location")}
+                          onBlur={() => {
+                            setFocusedField(null);
+                            commitLocation();
+                          }}
+                          onSubmitEditing={() => Keyboard.dismiss()}
+                          returnKeyType="done"
+                          placeholder="Add a place"
+                          placeholderTextColor={colors.textMuted}
+                          accessibilityLabel="Location"
+                        />
+                        {taskData.resolved_address && taskData.resolved_address !== taskData.location_raw_text && (
+                          <Text style={styles.resolvedAddress} numberOfLines={2}>
+                            {taskData.resolved_address}
+                          </Text>
+                        )}
+                      </View>
+                      {taskData.location_raw_text && (
+                        <Pressable
+                          onPress={() => openInMaps(taskData.resolved_address ?? taskData.location_raw_text!)}
+                          style={styles.mapsButton}
+                          hitSlop={6}
+                          accessibilityRole="button"
+                          accessibilityLabel="Open in Maps"
+                        >
+                          <Ionicons name="navigate-outline" size={15} color={colors.accent} />
+                          <Text style={styles.mapsText}>Maps</Text>
+                        </Pressable>
+                      )}
+                    </View>
+
+                    {/* Shows only when a "leaving by" reminder was never even attempted -
+                        typically because location access wasn't available at save time,
+                        which fails silently there by design (see NewTaskScreen). */}
+                    {taskData.location_raw_text &&
+                      taskData.datetime &&
+                      !taskData.resolved_address &&
+                      !taskData.leaving_by &&
+                      !taskData.leaving_by_error && (
+                        <FieldRow
+                          icon="navigate-outline"
+                          iconColor={colors.accent}
+                          label="Leaving by"
+                          value={isSettingUpDeparture ? "Setting up…" : "Tap to set up a reminder"}
+                          valueColor={colors.accent}
+                          expanded={false}
+                          onToggle={handleSetupDeparture}
+                          readOnly={isSettingUpDeparture}
+                          bordered={false}
+                        />
+                      )}
+
+                    {(taskData.leaving_by || taskData.leaving_by_error) && (
+                      <FieldRow
+                        icon="navigate-outline"
+                        label="Leaving by"
+                        value={
+                          taskData.leaving_by_error
+                            ? isSettingUpDeparture
+                              ? "Retrying…"
+                              : "Unable to calculate - tap to retry"
+                            : formatTimeDisplay(taskData.leaving_by)
+                        }
+                        // The distance, starting point and directions go on their own
+                        // lines under the time, so a long route isn't cut off.
+                        details={taskData.leaving_by_error ? undefined : leavingByDetails(taskData)}
+                        valueLines={2}
+                        valueColor={taskData.leaving_by_error ? colors.warning : colors.accent}
+                        expanded={false}
+                        // A failed calculation can be retried by tapping the row; a
+                        // successful one is display-only, and so is the row mid-retry.
+                        onToggle={taskData.leaving_by_error ? handleSetupDeparture : () => {}}
+                        readOnly={!taskData.leaving_by_error || isSettingUpDeparture}
+                        bordered={false}
+                      />
+                    )}
+                  </View>
+
+                  <Text style={styles.sectionLabel}>Priority</Text>
+                  <SegmentedControl
+                    options={[
+                      // "None" is only meaningful for an event; for a task, no priority
+                      // simply means low, so Low is the way to say it.
+                      ...(taskData.type === "task" ? [] : [{ label: "None", value: NO_PRIORITY }]),
+                      { label: "Low", value: "low" as Priority },
+                      { label: "Normal", value: "normal" as Priority },
+                      { label: "High", value: "high" as Priority },
+                    ]}
+                    value={priorityValue}
+                    onChange={choosePriority}
+                  />
+
+                  <Text style={styles.sectionLabel}>Ask AI</Text>
+                  <Text style={styles.askHint}>Describe a change in your own words, like "move it to Friday at 3".</Text>
+                  {askMessages.map((message, index) => (
+                    <AskBubble key={index} role={message.role}>
+                      {message.content}
+                    </AskBubble>
+                  ))}
+                  {isAsking && (
+                    <View style={[styles.askBubble, styles.askBubbleAssistant]}>
+                      <ActivityIndicator size="small" color={colors.textSecondary} />
+                    </View>
+                  )}
+                  {askError && <Text style={styles.error}>{askError}</Text>}
+                </ScrollView>
+
+                <View style={styles.askInputBar}>
+                  <TextInput
+                    style={styles.askInput}
+                    placeholder="Change something..."
+                    placeholderTextColor={colors.textMuted}
+                    value={askDraft}
+                    onChangeText={setAskDraft}
+                    multiline
+                  />
+                  <Pressable
+                    onPress={handleAskSend}
+                    disabled={isAsking || !askDraft.trim()}
+                    style={[styles.askSendButton, (isAsking || !askDraft.trim()) && styles.buttonDisabled]}
+                  >
+                    <Ionicons name="arrow-up" size={18} color={colors.onSurfaceInverse} />
+                  </Pressable>
+                </View>
+              </View>
+            ),
+          },
+          {
+            key: "notes",
+            label: "Notes",
+            marked: Boolean(taskData.notes),
+            content: (
+              <View style={styles.notesPage}>
+                <TextInput
+                  style={styles.notesInput}
+                  value={notesDraft}
+                  onChangeText={setNotesDraft}
+                  onFocus={() => setFocusedField("notes")}
+                  onBlur={() => {
+                    setFocusedField(null);
+                    commitNotes();
+                  }}
+                  placeholder="Things to bring, a door code, anything to remember"
+                  placeholderTextColor={colors.textMuted}
+                  multiline
+                  textAlignVertical="top"
+                  accessibilityLabel="Notes"
+                />
+                {focusedField === "notes" && (
+                  <Pressable onPress={() => Keyboard.dismiss()} style={styles.notesDone} accessibilityRole="button">
+                    <Text style={styles.notesDoneText}>Done</Text>
+                  </Pressable>
+                )}
+              </View>
+            ),
+          },
+        ]}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -1053,6 +1083,27 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.textSecondary,
   },
+  header: {
+    paddingHorizontal: 16,
+    paddingTop: 14,
+  },
+  notesPage: {
+    flex: 1,
+    padding: 16,
+  },
+  notesDone: {
+    alignSelf: "flex-end",
+    backgroundColor: colors.accent,
+    borderRadius: 18,
+    paddingHorizontal: 22,
+    paddingVertical: 8,
+    marginTop: 10,
+  },
+  notesDoneText: {
+    color: colors.onSurfaceInverse,
+    fontSize: 14,
+    fontWeight: "600",
+  },
   titleInput: {
     fontSize: 24,
     fontWeight: "700",
@@ -1060,9 +1111,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     paddingHorizontal: 0,
   },
-  typeRow: {
-    marginTop: 10,
-  },
+  typeRow: {},
   sectionLabel: {
     fontSize: 12,
     fontWeight: "700",
@@ -1219,7 +1268,9 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
   },
+  // The whole page is the writing area.
   notesInput: {
+    flex: 1,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
@@ -1227,9 +1278,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingTop: 12,
     paddingBottom: 12,
-    minHeight: 96,
-    fontSize: 15,
-    lineHeight: 21,
+    fontSize: 16,
+    lineHeight: 23,
     color: colors.textPrimary,
   },
   error: {
