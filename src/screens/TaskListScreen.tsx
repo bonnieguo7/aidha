@@ -1,16 +1,14 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useLayoutEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import TaskSectionList from "../components/TaskSectionList";
-import { useAuth } from "../lib/AuthContext";
 import { colors } from "../lib/theme";
 import type { TasksStackParamList } from "../navigation/types";
 
 type Props = NativeStackScreenProps<TasksStackParamList, "TaskList">;
 
 export default function TaskListScreen({ route, navigation }: Props) {
-  const { signOut } = useAuth();
   const { initialViewMode, initialEventView } = route.params ?? {};
   // Archive isn't a separate tab/route (see navigation/types.ts) - it's this
   // same screen with completed=true, toggled via the header icon below.
@@ -31,21 +29,18 @@ export default function TaskListScreen({ route, navigation }: Props) {
     navigation.setOptions({
       title: showArchive ? "Archive" : "Tasks",
       headerRight: () => (
-        <View style={styles.headerActions}>
-          <Pressable onPress={() => setShowArchive((prev) => !prev)} hitSlop={8}>
-            <Ionicons
-              name={showArchive ? "list-outline" : "archive-outline"}
-              size={20}
-              color={colors.textPrimary}
-            />
-          </Pressable>
-          <Pressable onPress={signOut} hitSlop={8}>
-            <Text style={styles.signOut}>Sign out</Text>
-          </Pressable>
-        </View>
+        <Pressable
+          onPress={() => setShowArchive((prev) => !prev)}
+          style={styles.headerAction}
+          hitSlop={8}
+          accessibilityRole="button"
+        >
+          <Ionicons name={showArchive ? "list-outline" : "archive-outline"} size={18} color={colors.accent} />
+          <Text style={styles.headerActionText}>{showArchive ? "Tasks" : "Archive"}</Text>
+        </Pressable>
       ),
     });
-  }, [navigation, showArchive, signOut]);
+  }, [navigation, showArchive]);
 
   return (
     <TaskSectionList
@@ -58,12 +53,13 @@ export default function TaskListScreen({ route, navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  headerActions: {
+  headerAction: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 16,
+    gap: 5,
+    marginRight: 12,
   },
-  signOut: {
+  headerActionText: {
     color: colors.accent,
     fontSize: 14,
     fontWeight: "600",

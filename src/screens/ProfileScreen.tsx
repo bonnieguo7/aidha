@@ -9,6 +9,7 @@ import GoogleCalendarCard from "../components/GoogleCalendarCard";
 import MorningCheckInCard from "../components/MorningCheckInCard";
 import { monthlyCounts, weeklyCounts, type PeriodCount } from "../lib/accomplishments";
 import { useAuth } from "../lib/AuthContext";
+import { confirmSignOut } from "../lib/confirmDelete";
 import { countUndatedCompletions, fetchCompletionTimes } from "../lib/fetchAccomplishments";
 import { colors } from "../lib/theme";
 import type { TasksStackParamList } from "../navigation/types";
@@ -41,7 +42,7 @@ function monthName(month: PeriodCount, isCurrent: boolean): string {
 // check-ins they've made each week and each month. Events aren't counted - they archive themselves once their time
 // passes, so there's no telling whether the user actually went.
 export default function ProfileScreen({ navigation }: Props) {
-  const { session } = useAuth();
+  const { session, signOut } = useAuth();
   const [history, setHistory] = useState<History | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -87,6 +88,10 @@ export default function ProfileScreen({ navigation }: Props) {
   }
 
   const email = session?.user.email ?? "";
+
+  async function handleSignOut() {
+    if (await confirmSignOut()) signOut();
+  }
 
   function showTasks(title: string, period: PeriodCount) {
     navigation.navigate("CompletedTasks", {
@@ -183,6 +188,14 @@ export default function ProfileScreen({ navigation }: Props) {
           )}
         </>
       )}
+
+      <Pressable
+        onPress={handleSignOut}
+        style={({ pressed }) => [styles.signOut, pressed && styles.pressed]}
+        accessibilityRole="button"
+      >
+        <Text style={styles.signOutText}>Sign out</Text>
+      </Pressable>
     </ScrollView>
   );
 }
@@ -397,6 +410,16 @@ const styles = StyleSheet.create({
   readoutValue: {
     color: colors.textPrimary,
     fontWeight: "600",
+  },
+  signOut: {
+    alignItems: "center",
+    paddingVertical: 14,
+    marginTop: 28,
+  },
+  signOutText: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: colors.danger,
   },
   footnote: {
     fontSize: 12,

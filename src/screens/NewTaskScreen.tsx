@@ -236,7 +236,7 @@ export default function NewTaskScreen() {
     setIsApplying(true);
     const outcome = await applyChanges(pending.changes, pending.snapshot, new Date());
     setIsApplying(false);
-    outcome.completedTasks.forEach(recordCompletion);
+    outcome.completedTasks.forEach((task) => recordCompletion(task));
     for (const checkin of outcome.checkins) {
       if (checkin.today) recordCheckin(checkin.habit.cadence, checkin.progress);
       else refreshAccomplishments();
@@ -515,25 +515,15 @@ export default function NewTaskScreen() {
                 <Pressable
                   onPress={() => setIsEditingResult((prev) => !prev)}
                   style={styles.cardActionButton}
-                  hitSlop={4}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel={isEditingResult ? "Close editing" : "Edit details"}
                 >
                   <Ionicons
                     name={isEditingResult ? "close-outline" : "pencil-outline"}
                     size={16}
                     color={colors.textSecondary}
                   />
-                </Pressable>
-                <Pressable
-                  onPress={handleSave}
-                  disabled={isSaving || isFindingPlace}
-                  style={[styles.cardActionButton, styles.cardActionConfirm, (isSaving || isFindingPlace) && styles.buttonDisabled]}
-                  hitSlop={4}
-                >
-                  {isSaving ? (
-                    <ActivityIndicator color={colors.onSurfaceInverse} size="small" />
-                  ) : (
-                    <Ionicons name="checkmark" size={18} color={colors.onSurfaceInverse} />
-                  )}
                 </Pressable>
               </View>
             </View>
@@ -551,8 +541,28 @@ export default function NewTaskScreen() {
 
       {result ? (
         <View style={styles.actionsBar}>
-          <Pressable onPress={handleStartOver} style={styles.secondaryButton}>
-            <Text style={styles.secondaryButtonText}>Start a new task</Text>
+          <Pressable
+            onPress={handleSave}
+            disabled={isSaving || isFindingPlace}
+            style={[styles.saveButton, (isSaving || isFindingPlace) && styles.buttonDisabled]}
+            accessibilityRole="button"
+          >
+            {isSaving ? (
+              <ActivityIndicator color={colors.onSurfaceInverse} size="small" />
+            ) : (
+              <Text style={styles.manualSaveButtonText}>
+                {isFindingPlace ? "Finding the place…" : `Save ${result.type}`}
+              </Text>
+            )}
+          </Pressable>
+          <Pressable
+            onPress={handleStartOver}
+            disabled={isSaving}
+            style={styles.secondaryButton}
+            hitSlop={4}
+            accessibilityRole="button"
+          >
+            <Text style={styles.secondaryButtonText}>Discard and start over</Text>
           </Pressable>
         </View>
       ) : (
@@ -596,6 +606,8 @@ export default function NewTaskScreen() {
               onPress={handleSend}
               disabled={isSending || !draft.trim()}
               style={[styles.sendButton, (isSending || !draft.trim()) && styles.buttonDisabled]}
+              accessibilityRole="button"
+              accessibilityLabel="Send"
             >
               <Ionicons name="arrow-up" size={18} color={colors.onSurfaceInverse} />
             </Pressable>
@@ -670,9 +682,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceAlt,
     alignItems: "center",
     justifyContent: "center",
-  },
-  cardActionConfirm: {
-    backgroundColor: colors.success,
   },
   editorWrap: {
     marginTop: 10,
@@ -830,17 +839,23 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "600",
   },
-  actionsBar: {
-    flexDirection: "row",
+  saveButton: {
+    minHeight: 48,
+    backgroundColor: colors.accent,
+    borderRadius: 24,
     alignItems: "center",
     justifyContent: "center",
+  },
+  actionsBar: {
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingTop: 12,
+    paddingBottom: 6,
     borderTopWidth: 1,
     borderTopColor: colors.border,
     backgroundColor: colors.surface,
   },
   secondaryButton: {
+    alignSelf: "center",
     paddingVertical: 10,
     paddingHorizontal: 4,
   },
