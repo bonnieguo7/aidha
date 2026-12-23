@@ -71,8 +71,9 @@ function TodayStackNavigator() {
   return (
     <TodayStack.Navigator screenOptions={screenOptions}>
       {/* TodayScreen renders its own header (avatar, name, calendar and profile buttons), so the
-          native stack header is turned off just for this one screen. */}
-      <TodayStack.Screen name="TodayList" component={TodayScreen} options={{ headerShown: false }} />
+          native stack header is turned off just for this one screen. The title is what the
+          Back button says on the screens it opens. */}
+      <TodayStack.Screen name="TodayList" component={TodayScreen} options={{ title: "Today", headerShown: false }} />
       <TodayStack.Screen name="StampAlbum" component={StampAlbumScreen} options={{ title: "Stamp album" }} />
       <TodayStack.Screen name="DaySchedule" component={DayScheduleScreen} options={{ title: "Day view" }} />
       <TodayStack.Screen name="EditTask" component={EditTaskScreen} />
