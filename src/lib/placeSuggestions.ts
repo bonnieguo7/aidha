@@ -56,6 +56,25 @@ export function mergeLocationOptions(
   return options.slice(0, MAX_OPTIONS);
 }
 
+// One place lookup from a position already in hand. Null if it couldn't be
+// made, which is different from finding nothing.
+export async function searchPlaces(
+  query: string,
+  near: { latitude: number; longitude: number },
+  order: "distance" | "relevance" = "relevance",
+  type?: string
+): Promise<NearbyPlace[] | null> {
+  try {
+    const { data, error } = await supabase.functions.invoke("suggest-places", {
+      body: { query, near, order, ...(type ? { type } : {}) },
+    });
+    if (error || data?.error || !Array.isArray(data?.places)) return null;
+    return data.places as NearbyPlace[];
+  } catch {
+    return null;
+  }
+}
+
 // Real places of the given kind ("Amtrak station") nearest the user. Empty if
 // location isn't available or the lookup fails - the usual places still show.
 export async function fetchNearbyPlaces(
@@ -65,13 +84,7 @@ export async function fetchNearbyPlaces(
   // place the words name.
   order: "distance" | "relevance" = "distance"
 ): Promise<NearbyPlace[]> {
-  try {
-    const near = await getCurrentUserLocation();
-    if (!near) return [];
-    const { data, error } = await supabase.functions.invoke("suggest-places", { body: { query, near, order, ...(type ? { type } : {}) } });
-    if (error || !Array.isArray(data?.places)) return [];
-    return data.places as NearbyPlace[];
-  } catch {
-    return [];
-  }
+  const near = await getCurrentUserLocation();
+  if (!near) return [];
+  return (await searchPlaces(query, near, order, type)) ?? [];
 }

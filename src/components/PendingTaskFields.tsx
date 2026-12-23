@@ -3,6 +3,8 @@ import { Pressable, Text, TextInput, View } from "react-native";
 import { DurationPicker, EditorActions, FieldRow, SegmentedControl, fieldEditorStyles } from "./FieldEditorUI";
 import DatePickerField from "./DatePickerField";
 import TimePickerField from "./TimePickerField";
+import LocationSearch from "./LocationSearch";
+import type { LocationChoice } from "../lib/locationSearch";
 import { formatDuration } from "../lib/duration";
 import { notesPreview } from "../lib/notes";
 import { effectivePriority, PRIORITY_LABELS } from "../lib/priority";
@@ -70,14 +72,14 @@ export default function PendingTaskFields({
   task,
   onChange,
   hideTitle = false,
-  locationSuggestions,
+  onPlacePicked,
 }: {
   task: ParsedTask;
   onChange: (updated: ParsedTask) => void;
   // The manual form has its own prominent title box, so it hides this row.
   hideTitle?: boolean;
-  // The user's usual places, offered as one-tap choices in the location editor.
-  locationSuggestions?: string[];
+  // The user settled on this location themselves, so it needn't be looked up.
+  onPlacePicked?: (text: string) => void;
 }) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const dateParts = naiveIsoToDateParts(task.datetime);
@@ -88,7 +90,7 @@ export default function PendingTaskFields({
   const [timeDraft, setTimeDraft] = useState(dateParts.time);
   const [durationDraft, setDurationDraft] = useState<number | null>(task.duration_minutes);
   const [notesDraft, setNotesDraft] = useState(task.notes ?? "");
-  const [locationDraft, setLocationDraft] = useState(task.location?.raw_text ?? "");
+  const [isSearchingLocation, setIsSearchingLocation] = useState(false);
   const [priorityDraft, setPriorityDraft] = useState<Priority | typeof NO_PRIORITY>(
     effectivePriority(task) ?? NO_PRIORITY
   );
@@ -133,9 +135,6 @@ export default function PendingTaskFields({
         break;
       case "notes":
         setNotesDraft(task.notes ?? "");
-        break;
-      case "location":
-        setLocationDraft(task.location?.raw_text ?? "");
         break;
       case "priority":
         setPriorityDraft(effectivePriority(task) ?? NO_PRIORITY);
@@ -189,13 +188,18 @@ export default function PendingTaskFields({
     closeField("duration");
   }
 
-  function handleSaveLocation() {
-    const raw = locationDraft.trim();
+  function chooseLocation(choice: LocationChoice | null) {
+    setIsSearchingLocation(false);
+    if (choice) onPlacePicked?.(choice.text);
     onChange({
       ...task,
-      location: raw ? { raw_text: raw, place_type: task.location?.place_type ?? "none" } : null,
+      location: choice
+        ? {
+            raw_text: choice.text,
+            place_type: choice.kind === "place" ? "specific_address" : task.location?.place_type ?? "none",
+          }
+        : null,
     });
-    closeField("location");
   }
 
   function handleSavePriority() {
@@ -305,44 +309,14 @@ export default function PendingTaskFields({
         </FieldRow>
       )}
 
+      {/* No inline editor: the row opens its own search screen. */}
       <FieldRow
         icon="location-outline"
         label="Location"
-        value={task.location?.raw_text || "Not set"}
-        expanded={!!expanded.location}
-        onToggle={() => toggleField("location")}
-      >
-        <View style={fieldEditorStyles.inlineEditorRow}>
-          <TextInput
-            style={fieldEditorStyles.inlineInput}
-            value={locationDraft}
-            onChangeText={setLocationDraft}
-            placeholder="Where?"
-            placeholderTextColor={colors.textMuted}
-            autoFocus
-          />
-        </View>
-        {locationSuggestions && locationSuggestions.length > 0 && (
-          <View style={[fieldEditorStyles.segmentedControl, { marginTop: 10 }]}>
-            {locationSuggestions.map((place) => {
-              const selected = locationDraft === place;
-              return (
-                <Pressable
-                  accessibilityRole="button"
-                  key={place}
-                  onPress={() => setLocationDraft(place)}
-                  style={[fieldEditorStyles.segment, selected && fieldEditorStyles.segmentSelected]}
-                >
-                  <Text style={[fieldEditorStyles.segmentText, selected && fieldEditorStyles.segmentTextSelected]}>
-                    {place}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        )}
-        <EditorActions onSave={handleSaveLocation} onCancel={() => closeField("location")} saving={false} />
-      </FieldRow>
+        value={task.location?.raw_text || "Add a location"}
+        expanded={false}
+        onToggle={() => setIsSearchingLocation(true)}
+      />
 
       <FieldRow
         icon="flag-outline"

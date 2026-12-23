@@ -111,8 +111,13 @@ export default function NewTaskScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params?.at]);
 
+  // A location the user chose on the search screen, which isn't second-guessed.
+  const [pickedPlace, setPickedPlace] = useState<string | null>(null);
   // Look up the actual place whenever the result's location changes.
-  const typedPlace = result?.location && shouldResolvePlace(result.location) ? result.location.raw_text : null;
+  const typedPlace =
+    result?.location && result.location.raw_text !== pickedPlace && shouldResolvePlace(result.location)
+      ? result.location.raw_text
+      : null;
   useEffect(() => {
     setPlaces({ query: null, matches: [], selected: -1 });
     if (!typedPlace) return;
@@ -335,6 +340,7 @@ export default function NewTaskScreen() {
     setPending(null);
     setMessages([]);
     setResult(null);
+    setPickedPlace(null);
     setDraft("");
     setError(null);
     setSuggestions([]);
@@ -394,7 +400,6 @@ export default function NewTaskScreen() {
               task={manualTask}
               onChange={setManualTask}
               hideTitle
-              locationSuggestions={recentLocations}
             />
           </View>
           {error && <Text style={styles.error}>{error}</Text>}
@@ -534,7 +539,7 @@ export default function NewTaskScreen() {
 
             {isEditingResult && (
               <View style={styles.editorWrap}>
-                <PendingTaskFields task={shownResult!} onChange={handleResultEdit} locationSuggestions={recentLocations} />
+                <PendingTaskFields task={shownResult!} onChange={handleResultEdit} onPlacePicked={setPickedPlace} />
               </View>
             )}
           </View>

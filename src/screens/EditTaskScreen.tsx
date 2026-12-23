@@ -18,6 +18,7 @@ import { confirmDelete } from "../lib/confirmDelete";
 import { openExternalEvent } from "../lib/deviceCalendar";
 import { DURATION_PRESETS, formatDuration } from "../lib/duration";
 import { leavingByDetails } from "../lib/leavingByDetails";
+import type { LocationChoice } from "../lib/locationSearch";
 import { effectivePriority, PRIORITY_LABELS } from "../lib/priority";
 import { isoToLocalNaive, localIsoNow, localNaiveToUtcIso } from "../lib/localDatetime";
 import { getCurrentUserLocation } from "../lib/locationPermission";
@@ -31,6 +32,7 @@ import { syncDueNotification } from "../lib/syncDueNotification";
 import { colors, radius, type } from "../lib/theme";
 import DatePickerField from "../components/DatePickerField";
 import { DurationPicker, EditorActions, SegmentedControl } from "../components/FieldEditorUI";
+import LocationSearch from "../components/LocationSearch";
 import SwipePages from "../components/SwipePages";
 import TimePickerField from "../components/TimePickerField";
 import type { TasksStackParamList } from "../navigation/types";
@@ -281,7 +283,7 @@ function EditTaskScreenContent({ route, navigation }: Props) {
   // Typed fields keep a draft while they're being edited and save when the
   // user leaves the field (or the screen).
   const [titleDraft, setTitleDraft] = useState(taskData.title);
-  const [locationDraft, setLocationDraft] = useState(taskData.location_raw_text ?? "");
+  const [isSearchingLocation, setIsSearchingLocation] = useState(false);
   const [notesDraft, setNotesDraft] = useState(taskData.notes ?? "");
   const [focusedField, setFocusedField] = useState<string | null>(null);
 
@@ -299,10 +301,9 @@ function EditTaskScreenContent({ route, navigation }: Props) {
   // show the new values in any field the user isn't typing in.
   useEffect(() => {
     if (focusedField !== "title") setTitleDraft(taskData.title);
-    if (focusedField !== "location") setLocationDraft(taskData.location_raw_text ?? "");
     if (focusedField !== "notes") setNotesDraft(taskData.notes ?? "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [taskData.title, taskData.location_raw_text, taskData.notes]);
+  }, [taskData.title, taskData.notes]);
 
   useEffect(() => () => {
     if (savedTimer.current) clearTimeout(savedTimer.current);
@@ -703,12 +704,21 @@ function EditTaskScreenContent({ route, navigation }: Props) {
     if (next !== taskData.title) saveField("title", { title: next });
   }
 
-  function commitLocation() {
-    const raw = locationDraft.trim();
-    if (raw === (taskData.location_raw_text ?? "")) return;
+  function chooseLocation(choice: LocationChoice | null) {
+    setIsSearchingLocation(false);
+    const raw = choice?.text ?? null;
+    if (raw === taskData.location_raw_text) return;
     saveField("location", {
-      location_raw_text: raw ? raw : null,
-      location_place_type: raw ? taskData.location_place_type ?? "none" : null,
+      location_raw_text: raw,
+      location_place_type: !choice
+        ? null
+        : choice.kind === "place"
+          ? "specific_address"
+          : taskData.location_place_type ?? "none",
+      // What was looked up for the old location no longer applies.
+      resolved_address: null,
+      latitude: null,
+      longitude: null,
     });
   }
 
@@ -724,7 +734,6 @@ function EditTaskScreenContent({ route, navigation }: Props) {
   commitAllRef.current = () => {
     if (deletedRef.current) return;
     commitTitle();
-    commitLocation();
     commitNotes();
   };
   useEffect(() => navigation.addListener("beforeRemove", () => commitAllRef.current()), [navigation]);
@@ -991,21 +1000,18 @@ function EditTaskScreenContent({ route, navigation }: Props) {
                         <Ionicons name="location-outline" size={16} color={colors.textSecondary} />
                       </View>
                       <View style={styles.flex}>
-                        <TextInput
-                          style={styles.locationInput}
-                          value={locationDraft}
-                          onChangeText={setLocationDraft}
-                          onFocus={() => setFocusedField("location")}
-                          onBlur={() => {
-                            setFocusedField(null);
-                            commitLocation();
-                          }}
-                          onSubmitEditing={() => Keyboard.dismiss()}
-                          returnKeyType="done"
-                          placeholder="Add a place"
-                          placeholderTextColor={colors.textMuted}
-                          accessibilityLabel="Location"
-                        />
+                        <Pressable
+                          onPress={() => setIsSearchingLocation(true)}
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            taskData.location_raw_text ? `Location: ${taskData.location_raw_text}` : "Add a location"
+                          }
+                          accessibilityHint="Opens location search"
+                        >
+                          <Text style={[styles.locationInput, !taskData.location_raw_text && styles.locationPlaceholder]}>
+                            {taskData.location_raw_text ?? "Add a location"}
+                          </Text>
+                        </Pressable>
                         {taskData.resolved_address && taskData.resolved_address !== taskData.location_raw_text && (
                           <Text style={styles.resolvedAddress} numberOfLines={2}>
                             {taskData.resolved_address}
@@ -1166,6 +1172,13 @@ function EditTaskScreenContent({ route, navigation }: Props) {
           },
         ]}
       />
+      {isSearchingLocation && (
+        <LocationSearch
+          initial={taskData.location_raw_text ?? ""}
+          onPick={chooseLocation}
+          onClose={() => setIsSearchingLocation(false)}
+        />
+      )}
     </KeyboardAvoidingView>
   );
 }
@@ -1355,6 +1368,9 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     color: colors.textPrimary,
     paddingVertical: 6,
+  },
+  locationPlaceholder: {
+    color: colors.textMuted,
   },
   resolvedAddress: {
     fontSize: type.caption,
