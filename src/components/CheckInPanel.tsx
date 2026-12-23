@@ -1,7 +1,7 @@
 import { useFocusEffect, useNavigation, type NavigationProp, type ParamListBase } from "@react-navigation/native";
 import { useCallback, useState } from "react";
 import { Alert, StyleSheet, Text, View } from "react-native";
-import TodayHabitsSection from "./TodayHabitsSection";
+import HabitChecklist from "./HabitChecklist";
 import { tasksLeftOn } from "../lib/checkIns";
 import { supabase } from "../lib/supabase";
 import { colors, radius, type } from "../lib/theme";
@@ -54,7 +54,7 @@ export default function CheckInPanel() {
         </Text>
       </View>
       {error && <Text style={styles.error}>{error}</Text>}
-      <TodayHabitsSection
+      <HabitChecklist
         statuses={statuses}
         busyIds={busyIds}
         onCheckIn={(habit) => run(checkIn, habit)}

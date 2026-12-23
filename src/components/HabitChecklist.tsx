@@ -4,10 +4,10 @@ import { colors, radius, type } from "../lib/theme";
 import type { HabitStatus } from "../lib/useHabits";
 import type { HabitRow } from "../types/habit";
 
-// Today's "Habits" section: every habit, checkable in place - the ones still to
+// The habits in the "What's my day?" check-in: every habit, checkable in place - the ones still to
 // do this period first, then the ones already done (still shown, so a mis-tap
 // can be unchecked right there). Renders nothing if the user has no habits.
-export default function TodayHabitsSection({
+export default function HabitChecklist({
   statuses,
   busyIds,
   onCheckIn,

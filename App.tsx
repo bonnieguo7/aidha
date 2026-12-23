@@ -77,7 +77,6 @@ function TodayStackNavigator() {
       <TodayStack.Screen name="StampAlbum" component={StampAlbumScreen} options={{ title: "Stamp album" }} />
       <TodayStack.Screen name="DaySchedule" component={DayScheduleScreen} options={{ title: "Day View" }} />
       <TodayStack.Screen name="EditTask" component={EditTaskScreen} />
-      <TodayStack.Screen name="HabitDetail" component={HabitDetailScreen} />
     </TodayStack.Navigator>
   );
 }

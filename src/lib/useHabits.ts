@@ -2,13 +2,14 @@ import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useAccomplishments } from "./AccomplishmentsContext";
 import { syncHabitReminders } from "./habitReminders";
-import { habitProgress, latestCheckinThisPeriod, type HabitProgress } from "./habits";
+import { dayKey, habitProgress, latestCheckinThisPeriod, type HabitProgress } from "./habits";
 import { addCheckin, fetchHabitCheckins, fetchHabits, removeCheckin } from "./habitsApi";
 import type { HabitCheckin, HabitRow } from "../types/habit";
 
 export interface HabitStatus {
   habit: HabitRow;
   progress: HabitProgress;
+  checkedInToday: boolean;
 }
 
 // How far back check-ins are loaded - enough for streaks of up to a year.
@@ -24,10 +25,15 @@ export function statusesFor(habits: HabitRow[], checkins: HabitCheckin[], now: D
     list.push(c.completed_at);
     byHabit.set(c.habit_id, list);
   }
-  return habits.map((habit) => ({
-    habit,
-    progress: habitProgress(habit, byHabit.get(habit.id) ?? [], now, since),
-  }));
+  const today = dayKey(now);
+  return habits.map((habit) => {
+    const times = byHabit.get(habit.id) ?? [];
+    return {
+      habit,
+      progress: habitProgress(habit, times, now, since),
+      checkedInToday: times.some((t) => dayKey(new Date(t)) === today),
+    };
+  });
 }
 
 // The user's habits with this period's progress and streaks. Reloads whenever
