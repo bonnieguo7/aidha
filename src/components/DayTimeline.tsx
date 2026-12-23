@@ -14,7 +14,7 @@ import {
 } from "../lib/dayLayout";
 import { itemEnd } from "../lib/duration";
 import { eventsOnDay, timeLabel, type ExternalEvent } from "../lib/externalEvents";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 import type { TaskRow } from "../types/task";
 import { useOpenCalendarEvent } from "../lib/useOpenCalendarEvent";
 
@@ -169,7 +169,7 @@ function BlockView({
     const event = block.external;
     const time = timeLabel(event, new Date(event.start));
     return (
-      <Pressable onPress={onOpen} style={[styles.block, styles.externalBlock, geometry]}>
+      <Pressable accessibilityRole="button" onPress={onOpen} style={[styles.block, styles.externalBlock, geometry]}>
         <View style={[styles.accentBar, { backgroundColor: event.color ?? colors.textMuted }]} />
         <View style={styles.blockBody}>
           <Text style={styles.blockTitle} numberOfLines={roomForTwoLines ? 2 : 1}>
@@ -191,7 +191,7 @@ function BlockView({
   if (block.kind === "travel") {
     const leaveBy = task.leaving_by ? new Date(task.leaving_by) : null;
     return (
-      <Pressable onPress={onOpen} style={[styles.block, styles.travelBlock, geometry]}>
+      <Pressable accessibilityRole="button" onPress={onOpen} style={[styles.block, styles.travelBlock, geometry]}>
         <Ionicons name="car-outline" size={14} color={colors.warning} />
         <Text style={styles.travelText} numberOfLines={roomForTwoLines ? 2 : 1}>
           Leave by {leaveBy ? formatTime(leaveBy) : ""}
@@ -210,6 +210,7 @@ function BlockView({
 
   return (
     <Pressable
+      accessibilityRole="button"
       onPress={onOpen}
       style={[
         styles.block,
@@ -218,7 +219,7 @@ function BlockView({
         geometry,
       ]}
     >
-      <View style={[styles.accentBar, { backgroundColor: isEvent ? colors.accent : colors.success }]} />
+      <View style={[styles.accentBar, { backgroundColor: isEvent ? colors.accent : colors.textMuted }]} />
       <View style={styles.blockBody}>
         <Text
           style={[styles.blockTitle, done && styles.doneTitle]}
@@ -259,7 +260,7 @@ const styles = StyleSheet.create({
     width: GUTTER_WIDTH,
     paddingRight: 8,
     textAlign: "right",
-    fontSize: 11,
+    fontSize: type.micro,
     color: colors.textMuted,
     // Centers the label on the hour line instead of sitting under it.
     marginTop: -7,
@@ -278,7 +279,7 @@ const styles = StyleSheet.create({
   },
   block: {
     position: "absolute",
-    borderRadius: 8,
+    borderRadius: radius.small,
     overflow: "hidden",
     flexDirection: "row",
   },
@@ -300,7 +301,7 @@ const styles = StyleSheet.create({
     paddingRight: 8,
     paddingTop: 5,
     textAlign: "right",
-    fontSize: 11,
+    fontSize: type.micro,
     color: colors.textMuted,
   },
   allDayList: {
@@ -312,12 +313,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     borderLeftWidth: 4,
-    borderRadius: 8,
+    borderRadius: radius.small,
     paddingHorizontal: 8,
     paddingVertical: 5,
   },
   allDayText: {
-    fontSize: 13,
+    fontSize: type.caption,
     fontWeight: "600",
     color: colors.textPrimary,
   },
@@ -325,7 +326,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accentSoft,
   },
   taskBlock: {
-    backgroundColor: colors.successSoft,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   doneBlock: {
     opacity: 0.55,
@@ -340,7 +343,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-start",
   },
   blockTitle: {
-    fontSize: 13,
+    fontSize: type.caption,
     fontWeight: "600",
     color: colors.textPrimary,
   },
@@ -348,7 +351,7 @@ const styles = StyleSheet.create({
     textDecorationLine: "line-through",
   },
   blockMeta: {
-    fontSize: 11,
+    fontSize: type.micro,
     color: colors.textSecondary,
     marginTop: 1,
   },
@@ -363,7 +366,7 @@ const styles = StyleSheet.create({
   },
   travelText: {
     flex: 1,
-    fontSize: 11,
+    fontSize: type.micro,
     fontWeight: "600",
     color: colors.warning,
   },
@@ -379,7 +382,7 @@ const styles = StyleSheet.create({
   nowDot: {
     width: 10,
     height: 10,
-    borderRadius: 5,
+    borderRadius: radius.pill,
     backgroundColor: colors.danger,
   },
   nowRule: {

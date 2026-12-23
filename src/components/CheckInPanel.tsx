@@ -4,7 +4,7 @@ import { Alert, StyleSheet, Text, View } from "react-native";
 import TodayHabitsSection from "./TodayHabitsSection";
 import { tasksLeftOn } from "../lib/checkIns";
 import { supabase } from "../lib/supabase";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 import { useHabits } from "../lib/useHabits";
 import type { HabitRow } from "../types/habit";
 import type { TaskRow } from "../types/task";
@@ -84,18 +84,18 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 20,
+    borderRadius: radius.large,
     paddingHorizontal: 16,
     paddingVertical: 12,
     marginBottom: 10,
   },
   text: {
-    fontSize: 15,
+    fontSize: type.body,
     lineHeight: 21,
     color: colors.textPrimary,
   },
   hint: {
-    fontSize: 12,
+    fontSize: type.caption,
     color: colors.textSecondary,
     marginBottom: 12,
     marginLeft: 4,

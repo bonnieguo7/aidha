@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 
 export interface Celebration {
   // Changes for every celebration, so the same message twice still replays.
@@ -90,7 +90,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 14,
     backgroundColor: colors.surface,
-    borderRadius: 18,
+    borderRadius: radius.large,
     borderWidth: 1,
     borderColor: colors.border,
     paddingHorizontal: 18,
@@ -106,12 +106,12 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   undo: {
-    fontSize: 15,
+    fontSize: type.body,
     fontWeight: "700",
     color: colors.accent,
   },
   title: {
-    fontSize: 15,
+    fontSize: type.body,
     fontWeight: "600",
     color: colors.textPrimary,
   },

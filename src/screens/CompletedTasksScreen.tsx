@@ -4,7 +4,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
 import { fetchCompletedItems, type CompletedItem } from "../lib/fetchAccomplishments";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 import type { TasksStackParamList } from "../navigation/types";
 
 type Props = NativeStackScreenProps<TasksStackParamList, "CompletedTasks">;
@@ -158,17 +158,17 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   summary: {
-    fontSize: 14,
+    fontSize: type.body,
     color: colors.textSecondary,
     marginBottom: 4,
   },
   error: {
     color: colors.danger,
-    fontSize: 14,
+    fontSize: type.body,
     marginBottom: 12,
   },
   sectionTitle: {
-    fontSize: 13,
+    fontSize: type.caption,
     fontWeight: "700",
     letterSpacing: 0.6,
     textTransform: "uppercase",
@@ -203,7 +203,7 @@ const styles = StyleSheet.create({
   check: {
     width: 24,
     height: 24,
-    borderRadius: 12,
+    borderRadius: radius.pill,
     backgroundColor: colors.successSoft,
     alignItems: "center",
     justifyContent: "center",
@@ -213,16 +213,16 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   title: {
-    fontSize: 15,
+    fontSize: type.body,
     color: colors.textPrimary,
   },
   kind: {
-    fontSize: 12,
+    fontSize: type.caption,
     color: colors.textSecondary,
     marginTop: 1,
   },
   time: {
-    fontSize: 13,
+    fontSize: type.caption,
     color: colors.textMuted,
     marginLeft: 12,
     fontVariant: ["tabular-nums"],
@@ -233,7 +233,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   emptyText: {
-    fontSize: 14,
+    fontSize: type.body,
     color: colors.textSecondary,
   },
 });

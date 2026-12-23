@@ -7,7 +7,7 @@ import type { TaskRow, TaskType } from "../types/task";
 export type TasksStackParamList = {
   TodayList: undefined;
   // Optional: set by the Today screen's calendar shortcut so "Tasks" opens
-  // straight into Events > Calendar instead of its default Tasks > List view.
+  // straight into Calendar > Day instead of its default Tasks list.
   TaskList: { initialViewMode?: TaskType; initialEventView?: "list" | "calendar" | "day" } | undefined;
   EditTask: { task: TaskRow };
   HabitDetail: { habit: HabitRow };

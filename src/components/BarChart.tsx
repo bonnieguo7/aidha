@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { colors } from "../lib/theme";
+import { colors, type } from "../lib/theme";
 
 export interface Bar {
   key: string;
@@ -92,7 +92,7 @@ const styles = StyleSheet.create({
   },
   valueLabel: {
     height: VALUE_LABEL_HEIGHT,
-    fontSize: 13,
+    fontSize: type.caption,
     fontWeight: "700",
     color: colors.textPrimary,
     fontVariant: ["tabular-nums"],
@@ -108,7 +108,7 @@ const styles = StyleSheet.create({
   axisLabel: {
     flex: 1,
     textAlign: "center",
-    fontSize: 11,
+    fontSize: type.micro,
     color: colors.textMuted,
   },
   axisLabelSelected: {

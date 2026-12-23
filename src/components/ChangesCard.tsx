@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import type { ChangeLine } from "../lib/chatChanges";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 
 const ICONS: Record<ChangeLine["action"], keyof typeof Ionicons.glyphMap> = {
   complete: "checkmark-circle-outline",
@@ -60,7 +60,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 16,
+    borderRadius: radius.medium,
     paddingHorizontal: 14,
     paddingBottom: 12,
     marginBottom: 10,
@@ -79,17 +79,17 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   label: {
-    fontSize: 12,
+    fontSize: type.caption,
     color: colors.textSecondary,
   },
   title: {
-    fontSize: 16,
+    fontSize: type.large,
     fontWeight: "600",
     color: colors.textPrimary,
     marginTop: 1,
   },
   detail: {
-    fontSize: 13,
+    fontSize: type.caption,
     color: colors.textSecondary,
     marginTop: 2,
   },
@@ -102,11 +102,11 @@ const styles = StyleSheet.create({
   },
   cancel: {
     color: colors.textSecondary,
-    fontSize: 14,
+    fontSize: type.body,
   },
   confirm: {
     backgroundColor: colors.accent,
-    borderRadius: 18,
+    borderRadius: radius.pill,
     paddingHorizontal: 22,
     paddingVertical: 9,
     minWidth: 100,
@@ -114,7 +114,7 @@ const styles = StyleSheet.create({
   },
   confirmText: {
     color: colors.onSurfaceInverse,
-    fontSize: 15,
+    fontSize: type.body,
     fontWeight: "600",
   },
   disabled: {

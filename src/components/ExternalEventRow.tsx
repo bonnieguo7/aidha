@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { timeLabel, type ExternalEvent } from "../lib/externalEvents";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 import { useOpenCalendarEvent } from "../lib/useOpenCalendarEvent";
 
 // An event from a connected calendar. It has no checkbox or delete - Aidha only
@@ -39,7 +39,7 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     backgroundColor: colors.surface,
-    borderRadius: 14,
+    borderRadius: radius.medium,
     borderWidth: 1,
     borderColor: colors.border,
     overflow: "hidden",
@@ -57,12 +57,12 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   title: {
-    fontSize: 15,
+    fontSize: type.body,
     fontWeight: "600",
     color: colors.textPrimary,
   },
   details: {
-    fontSize: 13,
+    fontSize: type.caption,
     color: colors.textSecondary,
     marginTop: 2,
   },
@@ -73,7 +73,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   sourceText: {
-    fontSize: 11,
+    fontSize: type.caption,
     color: colors.textMuted,
   },
 });

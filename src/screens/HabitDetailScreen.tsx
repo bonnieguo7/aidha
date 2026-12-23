@@ -18,7 +18,7 @@ import {
 } from "../lib/habits";
 import { addCheckin, archiveHabit, fetchHabitCheckins, removeCheckin, updateHabit } from "../lib/habitsApi";
 import { statusesFor } from "../lib/useHabits";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 import type { TasksStackParamList } from "../navigation/types";
 import type { HabitCheckin, HabitDraft, HabitRow } from "../types/habit";
 
@@ -287,18 +287,18 @@ const styles = StyleSheet.create({
     paddingBottom: 48,
   },
   title: {
-    fontSize: 24,
+    fontSize: type.heading,
     fontWeight: "800",
     color: colors.textPrimary,
   },
   cadence: {
-    fontSize: 15,
+    fontSize: type.body,
     color: colors.textSecondary,
     marginTop: 4,
   },
   statusCard: {
     backgroundColor: colors.surface,
-    borderRadius: 16,
+    borderRadius: radius.medium,
     borderWidth: 1,
     borderColor: colors.border,
     padding: 16,
@@ -313,13 +313,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   statValue: {
-    fontSize: 26,
+    fontSize: type.heading,
     fontWeight: "800",
     color: colors.textPrimary,
     fontVariant: ["tabular-nums"],
   },
   statLabel: {
-    fontSize: 13,
+    fontSize: type.caption,
     color: colors.textSecondary,
     marginTop: 2,
   },
@@ -329,7 +329,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
     backgroundColor: colors.success,
-    borderRadius: 12,
+    borderRadius: radius.pill,
     paddingVertical: 12,
     marginTop: 16,
   },
@@ -344,13 +344,13 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   undoText: {
-    fontSize: 14,
+    fontSize: type.body,
     color: colors.textSecondary,
     fontWeight: "600",
   },
   checkInText: {
     color: colors.onSurfaceInverse,
-    fontSize: 16,
+    fontSize: type.large,
     fontWeight: "700",
   },
   checkInTextDone: {
@@ -358,10 +358,10 @@ const styles = StyleSheet.create({
   },
   error: {
     color: colors.danger,
-    fontSize: 14,
+    fontSize: type.body,
   },
   sectionTitle: {
-    fontSize: 13,
+    fontSize: type.caption,
     fontWeight: "700",
     letterSpacing: 0.6,
     textTransform: "uppercase",
@@ -379,7 +379,7 @@ const styles = StyleSheet.create({
   },
   deleteText: {
     color: colors.danger,
-    fontSize: 15,
+    fontSize: type.body,
     fontWeight: "600",
   },
 });

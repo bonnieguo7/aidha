@@ -1,9 +1,10 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { localIsoNow } from "../lib/localDatetime";
-import { fetchCheckinSettings, fetchLatestMorningMessage, previewMorningMessage } from "../lib/morningCheckin";
-import { colors } from "../lib/theme";
+import { fetchLatestMorningMessage, greetingFor, previewMorningMessage } from "../lib/morningCheckin";
+import { colors, radius, type } from "../lib/theme";
 
 interface Summary {
   body: string;
@@ -11,118 +12,113 @@ interface Summary {
   written: boolean;
 }
 
-// Today's summary as Aidha's first message in the chat. Shown by itself when
-// the morning summary is on (or one was written today); otherwise a "What's my
-// day?" button asks for it.
-export default function ChatSummary({ reloadToken }: { reloadToken: number }) {
+// Today's summary at the top of the chat, folded into one line so it doesn't
+// push the chat itself off the screen. Built only once it's opened.
+export default function ChatSummary({
+  reloadToken,
+  startOpen = false,
+}: {
+  reloadToken: number;
+  // Open already, for someone who tapped the morning summary's notification.
+  startOpen?: boolean;
+}) {
+  const [isOpen, setIsOpen] = useState(startOpen);
   const [summary, setSummary] = useState<Summary | null>(null);
-  const [asked, setAsked] = useState(false);
-  const [offered, setOffered] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const loadId = useRef(0);
 
-  const load = useCallback(async (requested: boolean) => {
+  const load = useCallback(async () => {
     const id = ++loadId.current;
-    const [settings, latest] = await Promise.all([fetchCheckinSettings(), fetchLatestMorningMessage()]);
+    setIsLoading(true);
+    const latest = await fetchLatestMorningMessage();
+    const written = latest?.local_date === localIsoNow().slice(0, 10) ? latest.body : null;
+    const body = written ?? (await previewMorningMessage(greetingFor(new Date())));
     if (id !== loadId.current) return;
-    if (latest && latest.local_date === localIsoNow().slice(0, 10)) {
-      setSummary({ body: latest.body, written: true });
-      setIsLoading(false);
-      return;
-    }
-    if (!settings?.enabled && !requested) {
-      setSummary(null);
-      setOffered(true);
-      return;
-    }
-    const preview = await previewMorningMessage();
-    if (id !== loadId.current) return;
-    setSummary(preview ? { body: preview, written: false } : null);
-    setOffered(!preview);
+    setSummary(body ? { body, written: Boolean(written) } : null);
     setIsLoading(false);
   }, []);
 
   useFocusEffect(
     useCallback(() => {
-      load(asked);
-    }, [load, asked])
+      if (isOpen) load();
+    }, [load, isOpen])
   );
 
-  // After the chat changes something, a freshly built summary is rebuilt.
+  // After the chat changes something, an open summary is rebuilt.
   useEffect(() => {
-    if (reloadToken > 0) load(asked);
+    if (reloadToken > 0 && isOpen) load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadToken]);
 
-  if (summary) {
-    return (
-      <View>
-        <View style={styles.bubble}>
-          <Text style={styles.text}>{summary.body}</Text>
-        </View>
-        <Text style={styles.hint}>
-          {summary.written ? "This morning's summary. " : ""}Reply to act on it - "I cleaned my room", "move dinner to 8".
-        </Text>
-      </View>
-    );
-  }
-
-  if (!offered) return null;
   return (
-    <Pressable
-      onPress={() => {
-        setIsLoading(true);
-        setAsked(true);
-        if (asked) load(true);
-      }}
-      style={styles.offer}
-      accessibilityRole="button"
-    >
-      {isLoading ? (
-        <ActivityIndicator size="small" color={colors.accent} />
-      ) : (
-        <Text style={styles.offerText}>☀️ What's my day?</Text>
+    <View style={styles.card}>
+      <Pressable
+        onPress={() => setIsOpen((open) => !open)}
+        style={({ pressed }) => [styles.header, pressed && styles.pressed]}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: isOpen }}
+      >
+        <Text style={styles.title}>☀️ What's my day?</Text>
+        <Ionicons name={isOpen ? "chevron-up" : "chevron-down"} size={18} color={colors.textMuted} />
+      </Pressable>
+      {isOpen && (
+        <View style={styles.body}>
+          {summary ? (
+            <>
+              <Text style={styles.text}>{summary.body}</Text>
+              <Text style={styles.hint}>
+                {summary.written ? "This morning's summary. " : ""}Reply to act on it - "I cleaned my room", "move
+                dinner to 8".
+              </Text>
+            </>
+          ) : isLoading ? (
+            <ActivityIndicator size="small" color={colors.accent} />
+          ) : (
+            <Text style={styles.hint} onPress={load} accessibilityRole="button">
+              Couldn't load your day. Tap to try again.
+            </Text>
+          )}
+        </View>
       )}
-    </Pressable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  bubble: {
-    alignSelf: "flex-start",
-    maxWidth: "92%",
+  card: {
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 20,
+    borderRadius: radius.medium,
+    marginBottom: 16,
+  },
+  header: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    marginBottom: 6,
+  },
+  pressed: {
+    opacity: 0.6,
+  },
+  title: {
+    fontSize: type.body,
+    fontWeight: "600",
+    color: colors.textPrimary,
+  },
+  body: {
+    paddingHorizontal: 16,
+    paddingBottom: 14,
+    gap: 10,
   },
   text: {
-    fontSize: 15,
+    fontSize: type.body,
     lineHeight: 21,
     color: colors.textPrimary,
   },
   hint: {
-    fontSize: 12,
+    fontSize: type.caption,
     color: colors.textSecondary,
-    marginBottom: 12,
-    marginLeft: 4,
-  },
-  offer: {
-    alignSelf: "flex-start",
-    backgroundColor: colors.accentSoft,
-    borderRadius: 18,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    marginBottom: 12,
-    minWidth: 130,
-    alignItems: "center",
-  },
-  offerText: {
-    color: colors.accent,
-    fontSize: 15,
-    fontWeight: "600",
   },
 });

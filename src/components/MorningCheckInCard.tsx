@@ -3,6 +3,7 @@ import { useFocusEffect, useIsFocused } from "@react-navigation/native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { EditorActions, SegmentedControl } from "./FieldEditorUI";
+import ViewSwitch from "./ViewSwitch";
 import TimePickerField from "./TimePickerField";
 import { CHECK_IN_SLOTS, type CheckInLevel } from "../lib/checkIns";
 import { refreshHabitReminders } from "../lib/habitReminders";
@@ -19,7 +20,7 @@ import {
   type MorningMessage,
 } from "../lib/morningCheckin";
 import { ensureNotificationPermission } from "../lib/notifications";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 
 const POLL_MS = 15_000;
 
@@ -230,19 +231,15 @@ export default function MorningCheckInCard({
         <>
           {written && (
             <View style={styles.tabs}>
-              {[false, true].map((isPreview) => (
-                <Pressable
-                  key={String(isPreview)}
-                  onPress={() => setShowPreview(isPreview)}
-                  style={[styles.tab, showPreview === isPreview && styles.tabActive]}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: showPreview === isPreview }}
-                >
-                  <Text style={[styles.tabText, showPreview === isPreview && styles.tabTextActive]}>
-                    {isPreview ? "Preview now" : `Written ${writtenAt}`}
-                  </Text>
-                </Pressable>
-              ))}
+              <ViewSwitch
+                compact
+                options={[
+                  { label: `Written ${writtenAt}`, value: "written" },
+                  { label: "Preview now", value: "preview" },
+                ]}
+                value={showPreview ? "preview" : "written"}
+                onChange={(view) => setShowPreview(view === "preview")}
+              />
             </View>
           )}
           <View style={styles.bubble}>
@@ -260,7 +257,7 @@ export default function MorningCheckInCard({
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
-    borderRadius: 16,
+    borderRadius: radius.medium,
     borderWidth: 1,
     borderColor: colors.border,
     padding: 14,
@@ -273,7 +270,7 @@ const styles = StyleSheet.create({
   },
   error: {
     color: colors.danger,
-    fontSize: 14,
+    fontSize: type.body,
   },
   switchRow: {
     flexDirection: "row",
@@ -281,12 +278,12 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   title: {
-    fontSize: 16,
+    fontSize: type.large,
     fontWeight: "700",
     color: colors.textPrimary,
   },
   subtitle: {
-    fontSize: 13,
+    fontSize: type.caption,
     color: colors.textSecondary,
     marginTop: 2,
   },
@@ -297,7 +294,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   note: {
-    fontSize: 12,
+    fontSize: type.caption,
     lineHeight: 17,
     color: colors.textSecondary,
     marginTop: 10,
@@ -314,46 +311,25 @@ const styles = StyleSheet.create({
   },
   lineLabel: {
     flex: 1,
-    fontSize: 14,
+    fontSize: type.body,
     color: colors.textPrimary,
     fontWeight: "500",
   },
   lineValue: {
-    fontSize: 14,
+    fontSize: type.body,
     color: colors.textSecondary,
   },
   editor: {
     marginTop: 4,
   },
   tabs: {
-    flexDirection: "row",
-    gap: 8,
     marginTop: 12,
-  },
-  tab: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  tabActive: {
-    backgroundColor: colors.accent,
-    borderColor: colors.accent,
-  },
-  tabText: {
-    fontSize: 13,
-    color: colors.textPrimary,
-    fontWeight: "500",
-  },
-  tabTextActive: {
-    color: colors.onSurfaceInverse,
   },
   // Drawn like an incoming text, which is what it will become.
   bubble: {
     alignSelf: "flex-start",
     backgroundColor: colors.surfaceAlt,
-    borderRadius: 18,
+    borderRadius: radius.large,
     borderBottomLeftRadius: 4,
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -361,8 +337,8 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   bubbleText: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: type.body,
+    lineHeight: 21,
     color: colors.textPrimary,
   },
 });

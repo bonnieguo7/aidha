@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from "react-native";
 import ExternalEventRow from "./ExternalEventRow";
 import type { ExternalEvent } from "../lib/externalEvents";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 
 // Today's list: what's still ahead today in the phone's calendars. Renders
 // nothing when there's nothing (or calendars aren't connected).
@@ -33,11 +33,11 @@ const styles = StyleSheet.create({
   dot: {
     width: 7,
     height: 7,
-    borderRadius: 3.5,
+    borderRadius: radius.pill,
     backgroundColor: colors.textSecondary,
   },
   label: {
-    fontSize: 11,
+    fontSize: type.caption,
     fontWeight: "700",
     textTransform: "uppercase",
     letterSpacing: 0.6,

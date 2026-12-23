@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from "react-native";
 import HabitRowItem from "./HabitRowItem";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 import type { HabitStatus } from "../lib/useHabits";
 import type { HabitRow } from "../types/habit";
 
@@ -63,19 +63,19 @@ const styles = StyleSheet.create({
   dot: {
     width: 7,
     height: 7,
-    borderRadius: 3.5,
-    backgroundColor: colors.success,
+    borderRadius: radius.pill,
+    backgroundColor: colors.textSecondary,
   },
   label: {
-    fontSize: 11,
+    fontSize: type.caption,
     fontWeight: "700",
     textTransform: "uppercase",
     letterSpacing: 0.6,
-    color: colors.success,
+    color: colors.textSecondary,
   },
   count: {
     marginLeft: "auto",
-    fontSize: 12,
+    fontSize: type.caption,
     color: colors.textSecondary,
   },
 });

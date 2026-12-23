@@ -6,7 +6,7 @@ import DatePickerField from "./DatePickerField";
 import TimePickerField from "./TimePickerField";
 import { isoToLocalNaive, localNaiveToUtcIso } from "../lib/localDatetime";
 import { formatUntil, snoozeChoices } from "../lib/snoozeTask";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 import type { TaskRow } from "../types/task";
 
 // The snooze menu: a few one-tap times, or any date and time. Mount it per task
@@ -152,12 +152,12 @@ const styles = StyleSheet.create({
     paddingTop: 20,
   },
   heading: {
-    fontSize: 20,
+    fontSize: type.title,
     fontWeight: "700",
     color: colors.textPrimary,
   },
   task: {
-    fontSize: 14,
+    fontSize: type.body,
     color: colors.textSecondary,
     marginTop: 2,
     marginBottom: 8,
@@ -171,7 +171,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   choiceText: {
-    fontSize: 16,
+    fontSize: type.large,
     color: colors.textPrimary,
   },
   customText: {
@@ -182,19 +182,19 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   note: {
-    fontSize: 13,
+    fontSize: type.caption,
     color: colors.textSecondary,
   },
   save: {
     minHeight: 48,
-    borderRadius: 24,
+    borderRadius: radius.pill,
     backgroundColor: colors.accent,
     alignItems: "center",
     justifyContent: "center",
     marginTop: 4,
   },
   saveText: {
-    fontSize: 16,
+    fontSize: type.large,
     fontWeight: "600",
     color: colors.onSurfaceInverse,
   },
@@ -202,7 +202,7 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   error: {
-    fontSize: 14,
+    fontSize: type.body,
     color: colors.danger,
     marginTop: 12,
   },
@@ -212,7 +212,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   cancelText: {
-    fontSize: 16,
+    fontSize: type.large,
     color: colors.textSecondary,
   },
 });

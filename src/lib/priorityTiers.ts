@@ -1,5 +1,5 @@
 import type { Priority, TaskRow } from "../types/task";
-import { effectivePriority } from "./priority";
+import { effectivePriority, PRIORITY_LABELS } from "./priority";
 
 export interface PriorityTier {
   key: string;
@@ -13,9 +13,9 @@ export interface PriorityTier {
 // saved before Aidha always asked) is grouped with Low.
 export function groupFlexibleByPriority(flexibleList: TaskRow[]): PriorityTier[] {
   const tiers: PriorityTier[] = [
-    { key: "high", label: "High", priority: "high", items: [] },
-    { key: "normal", label: "Medium", priority: "normal", items: [] },
-    { key: "low", label: "Low", priority: "low", items: [] },
+    { key: "high", label: PRIORITY_LABELS.high, priority: "high", items: [] },
+    { key: "normal", label: PRIORITY_LABELS.normal, priority: "normal", items: [] },
+    { key: "low", label: PRIORITY_LABELS.low, priority: "low", items: [] },
   ];
   const byPriority = new Map(tiers.map((tier) => [tier.priority, tier]));
   for (const task of flexibleList) {

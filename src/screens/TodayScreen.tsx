@@ -15,7 +15,6 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import CompleteCircle from "../components/CompleteCircle";
-import DayView from "../components/DayView";
 import SnoozeSheet from "../components/SnoozeSheet";
 import TodayCalendarSection from "../components/TodayCalendarSection";
 import TodayHabitsSection from "../components/TodayHabitsSection";
@@ -28,7 +27,6 @@ import { getCurrentUserLocation } from "../lib/locationPermission";
 import { completeTask } from "../lib/completeTask";
 import { ensureRecurringReminders } from "../lib/ensureRecurringReminders";
 import { isInProgress, itemEnd } from "../lib/duration";
-import { effectivePriority } from "../lib/priority";
 import { groupFlexibleByPriority } from "../lib/priorityTiers";
 import { refreshUpcomingDepartures } from "../lib/refreshUpcomingDepartures";
 import { updateDepartureForTask } from "../lib/scheduleDeparture";
@@ -36,10 +34,10 @@ import { openInMaps } from "../lib/maps";
 import { snoozeTask } from "../lib/snoozeTask";
 import { supabase } from "../lib/supabase";
 import { configureRemovalAnimation, useCompleteAnimation } from "../lib/useCompleteAnimation";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 import type { TasksStackParamList } from "../navigation/types";
 import type { HabitRow } from "../types/habit";
-import type { Priority, TaskRow } from "../types/task";
+import type { TaskRow } from "../types/task";
 
 type Props = NativeStackScreenProps<TasksStackParamList, "TodayList">;
 
@@ -150,28 +148,9 @@ function buildTodayGroups(rows: TaskRow[], now: Date): TodayGroups {
   };
 }
 
-function sectionAccent(kind: SectionKind): { text: string; soft: string } {
-  if (kind === "overdue") return { text: colors.warning, soft: colors.warningSoft };
-  if (kind === "laterToday") return { text: colors.success, soft: colors.successSoft };
-  // Deliberately neutral/desaturated rather than one of the urgency colors -
-  // "whenever" should read calm, not competing for attention with what's
-  // actually due today.
-  if (kind === "flexible") return { text: colors.textSecondary, soft: colors.surfaceAlt };
-  return { text: colors.accent, soft: colors.accentSoft };
-}
-
-// Only used for the "flexible" ("When you have time") section - every other
-// section already has its own meaningful accent color (overdue/laterToday/
-// priority), so recoloring by priority there too would just compete with
-// that. Reuses existing theme tokens rather than introducing new hues, same
-// reasoning as the rest of this app's palette. A task with no priority counts
-// as low (see effectivePriority), so it never reaches the neutral fallback
-// below - that's only for a null that isn't a task.
-function priorityAccent(priority: Priority | null): { text: string; soft: string } {
-  if (priority === "high") return { text: colors.danger, soft: colors.dangerSoft };
-  if (priority === "normal") return { text: colors.warning, soft: colors.warningSoft };
-  if (priority === "low") return { text: colors.success, soft: colors.successSoft };
-  return { text: colors.textSecondary, soft: colors.surfaceAlt };
+// Color means urgency here: amber for overdue, neutral for everything else.
+function sectionColor(kind: SectionKind): string {
+  return kind === "overdue" ? colors.warning : colors.textSecondary;
 }
 
 // When it's due comes first: the button on the right is for acting, not reading.
@@ -200,8 +179,6 @@ export default function TodayScreen({ navigation }: Props) {
   // The task whose snooze menu is open.
   const [snoozing, setSnoozing] = useState<TaskRow | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  // "list" is the grouped to-do view; "day" is a 24-hour calendar grid.
-  const [viewMode, setViewMode] = useState<"list" | "day">("list");
 
   const now = useMemo(() => new Date(), [allTasks]);
   const groups = useMemo(() => buildTodayGroups(allTasks, now), [allTasks, now]);
@@ -329,9 +306,15 @@ export default function TodayScreen({ navigation }: Props) {
     // inside that tab's stack rather than just the tab itself.
     (navigation.getParent() as any)?.navigate("Tasks", {
       screen: "TaskList",
-      params: { initialViewMode: "event", initialEventView: "calendar" },
+      params: { initialViewMode: "event", initialEventView: "day" },
     });
   }
+
+  function goToNewTask() {
+    (navigation.getParent() as any)?.navigate("New Task");
+  }
+
+  const isBrandNew = allTasks.length === 0 && habits.statuses.length === 0;
 
   const hasAnything =
     Boolean(groups.hero) ||
@@ -368,7 +351,12 @@ export default function TodayScreen({ navigation }: Props) {
           </View>
         </Pressable>
         <View style={styles.topBarActions}>
-          <Pressable onPress={goToCalendar} hitSlop={10}>
+          <Pressable
+            onPress={goToCalendar}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Open today in the calendar"
+          >
             <Ionicons name="calendar-outline" size={22} color={colors.textSecondary} />
           </Pressable>
           <Pressable onPress={openProfile} hitSlop={10} accessibilityRole="button" accessibilityLabel="Profile and settings">
@@ -377,23 +365,7 @@ export default function TodayScreen({ navigation }: Props) {
         </View>
       </View>
 
-      <View style={styles.modeToggle}>
-        {(["list", "day"] as const).map((mode) => (
-          <Pressable
-            key={mode}
-            onPress={() => setViewMode(mode)}
-            style={[styles.modeOption, viewMode === mode && styles.modeOptionActive]}
-          >
-            <Text style={[styles.modeOptionText, viewMode === mode && styles.modeOptionTextActive]}>
-              {mode === "list" ? "List" : "Day"}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-
-      {viewMode === "day" ? (
-        <DayView onOpenTask={openTask} />
-      ) : isLoading ? (
+      {isLoading ? (
         <View style={styles.centered}>
           <ActivityIndicator color={colors.accent} />
         </View>
@@ -417,7 +389,19 @@ export default function TodayScreen({ navigation }: Props) {
               {calendarToday.length === 0 && (
                 <View style={styles.emptyState}>
                   <Ionicons name="sparkles-outline" size={22} color={colors.textMuted} />
-                  <Text style={styles.emptyText}>Nothing on deck today. Nice.</Text>
+                  <Text style={styles.emptyText}>
+                    {isBrandNew
+                      ? "Tell Aidha what's on your mind, and it'll keep track of when to do it and when to leave."
+                      : "Nothing on deck today. Nice."}
+                  </Text>
+                  <Pressable
+                    onPress={goToNewTask}
+                    style={({ pressed }) => [styles.emptyButton, pressed && styles.pressed]}
+                    accessibilityRole="button"
+                  >
+                    <Ionicons name="add" size={18} color={colors.onSurfaceInverse} />
+                    <Text style={styles.emptyButtonText}>{isBrandNew ? "Add your first task" : "Add a task"}</Text>
+                  </Pressable>
                 </View>
               )}
               <TodayCalendarSection events={calendarToday} day={now} />
@@ -499,8 +483,8 @@ export default function TodayScreen({ navigation }: Props) {
               {groups.flexibleList.length > 0 && (
                 <View style={styles.section}>
                   <View style={styles.sectionHeaderRow}>
-                    <View style={[styles.sectionDot, { backgroundColor: sectionAccent("flexible").text }]} />
-                    <Text style={[styles.sectionLabel, { color: sectionAccent("flexible").text }]}>
+                    <View style={[styles.sectionDot, { backgroundColor: sectionColor("flexible") }]} />
+                    <Text style={[styles.sectionLabel, { color: sectionColor("flexible") }]}>
                       When you have time
                     </Text>
                   </View>
@@ -513,7 +497,7 @@ export default function TodayScreen({ navigation }: Props) {
                             tierIndex > 0 && styles.priorityTierHeaderDivider,
                           ]}
                         >
-                          <Text style={[styles.priorityTierHeaderText, { color: priorityAccent(tier.priority).text }]}>
+                          <Text style={[styles.priorityTierHeaderText, tier.priority === "high" && styles.priorityTierHeaderHigh]}>
                             {tier.label}
                           </Text>
                         </View>
@@ -696,12 +680,11 @@ function HeroCard({
 }
 
 function Section({ kind, label, children }: { kind: SectionKind; label: string; children: React.ReactNode }) {
-  const accent = sectionAccent(kind);
   return (
     <View style={styles.section}>
       <View style={styles.sectionHeaderRow}>
-        <View style={[styles.sectionDot, { backgroundColor: accent.text }]} />
-        <Text style={[styles.sectionLabel, { color: accent.text }]}>{label}</Text>
+        <View style={[styles.sectionDot, { backgroundColor: sectionColor(kind) }]} />
+        <Text style={[styles.sectionLabel, { color: sectionColor(kind) }]}>{label}</Text>
       </View>
       <View style={styles.groupCard}>{children}</View>
     </View>
@@ -725,9 +708,6 @@ function TaskRowItem({
   onComplete: () => Promise<boolean>;
   onSnooze: () => void;
 }) {
-  // "flexible" rows are colored by priority (checkmark + title); every other
-  // section keeps its own fixed section color, as before.
-  const accent = kind === "flexible" ? priorityAccent(effectivePriority(task)) : sectionAccent(kind);
   const subtitle = rowSubtitle(kind, task);
   const { animatedStyle, playComplete, isCompleting } = useCompleteAnimation();
 
@@ -743,12 +723,12 @@ function TaskRowItem({
           onPress={() => playComplete(onComplete)}
         />
       ) : (
-        <View style={[styles.rowAvatar, { backgroundColor: accent.soft }]}>
-          <Ionicons name="calendar-outline" size={16} color={accent.text} />
+        <View style={styles.rowAvatar}>
+          <Ionicons name="calendar-outline" size={16} color={colors.accent} />
         </View>
       )}
       <Pressable style={styles.rowMain} onPress={onOpen} accessibilityRole="button">
-        <Text style={[styles.rowTitle, kind === "flexible" && { color: accent.text }]} numberOfLines={2}>
+        <Text style={styles.rowTitle} numberOfLines={2}>
           {task.title}
         </Text>
         {subtitle.length > 0 && (
@@ -803,49 +783,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 16,
   },
-  // Segmented List | Day switch under the top bar.
-  modeToggle: {
-    flexDirection: "row",
-    alignSelf: "center",
-    backgroundColor: colors.surfaceAlt,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 16,
-    padding: 3,
-    marginBottom: 8,
-  },
-  modeOption: {
-    paddingVertical: 6,
-    paddingHorizontal: 22,
-    borderRadius: 13,
-  },
-  modeOptionActive: {
-    backgroundColor: colors.accent,
-  },
-  modeOptionText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: colors.textSecondary,
-  },
-  modeOptionTextActive: {
-    color: colors.onSurfaceInverse,
-  },
   avatar: {
     width: 34,
     height: 34,
-    borderRadius: 17,
+    borderRadius: radius.pill,
     backgroundColor: colors.accentSoft,
     alignItems: "center",
     justifyContent: "center",
   },
   appName: {
-    fontSize: 15,
+    fontSize: type.body,
     fontWeight: "700",
     color: colors.textPrimary,
-  },
-  appTagline: {
-    fontSize: 12,
-    color: colors.textSecondary,
   },
   list: {
     flex: 1,
@@ -855,13 +804,13 @@ const styles = StyleSheet.create({
     paddingBottom: 32,
   },
   dateLabel: {
-    fontSize: 12,
+    fontSize: type.caption,
     fontWeight: "600",
     color: colors.textSecondary,
     letterSpacing: 0.5,
   },
   title: {
-    fontSize: 30,
+    fontSize: type.heading,
     fontWeight: "700",
     color: colors.textPrimary,
     marginTop: 2,
@@ -877,12 +826,29 @@ const styles = StyleSheet.create({
     paddingVertical: 60,
     gap: 8,
   },
+  emptyButton: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: colors.accent,
+    borderRadius: radius.pill,
+    paddingHorizontal: 20,
+    marginTop: 8,
+  },
+  emptyButtonText: {
+    color: colors.onSurfaceInverse,
+    fontSize: type.body,
+    fontWeight: "600",
+  },
   emptyText: {
+    textAlign: "center",
+    maxWidth: 280,
     color: colors.textSecondary,
-    fontSize: 15,
+    fontSize: type.body,
   },
   heroCard: {
-    borderRadius: 18,
+    borderRadius: radius.large,
     overflow: "hidden",
     marginBottom: 22,
   },
@@ -901,7 +867,7 @@ const styles = StyleSheet.create({
   },
   heroBarText: {
     color: colors.onSurfaceInverse,
-    fontSize: 11,
+    fontSize: type.caption,
     fontWeight: "700",
     letterSpacing: 0.6,
   },
@@ -910,7 +876,7 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   heroTitle: {
-    fontSize: 19,
+    fontSize: type.title,
     fontWeight: "700",
     color: colors.textPrimary,
     marginBottom: 8,
@@ -922,13 +888,13 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   heroRowText: {
-    fontSize: 14,
-    color: colors.accent,
+    fontSize: type.body,
+    color: colors.textPrimary,
     fontWeight: "500",
   },
   heroPill: {
     backgroundColor: colors.surface,
-    borderRadius: 10,
+    borderRadius: radius.medium,
     paddingHorizontal: 12,
     paddingVertical: 10,
     marginTop: 14,
@@ -939,7 +905,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   heroPillText: {
-    fontSize: 14,
+    fontSize: type.body,
     fontWeight: "700",
     color: colors.accent,
   },
@@ -948,7 +914,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   heroPillOrigin: {
-    fontSize: 12,
+    fontSize: type.caption,
     color: colors.textSecondary,
     marginTop: 4,
     marginLeft: 22,
@@ -960,7 +926,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   heroMapsText: {
-    fontSize: 13,
+    fontSize: type.caption,
     fontWeight: "600",
     color: colors.accent,
   },
@@ -977,13 +943,13 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 6,
     backgroundColor: colors.surface,
-    borderRadius: 22,
+    borderRadius: radius.pill,
   },
   heroButtonPrimary: {
     backgroundColor: colors.accent,
   },
   heroButtonText: {
-    fontSize: 15,
+    fontSize: type.body,
     fontWeight: "600",
     color: colors.accent,
   },
@@ -1005,17 +971,17 @@ const styles = StyleSheet.create({
   sectionDot: {
     width: 7,
     height: 7,
-    borderRadius: 3.5,
+    borderRadius: radius.pill,
   },
   sectionLabel: {
-    fontSize: 11,
+    fontSize: type.caption,
     fontWeight: "700",
     textTransform: "uppercase",
     letterSpacing: 0.6,
   },
   groupCard: {
     backgroundColor: colors.surface,
-    borderRadius: 14,
+    borderRadius: radius.medium,
     overflow: "hidden",
   },
   row: {
@@ -1039,15 +1005,20 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
   },
   priorityTierHeaderText: {
-    fontSize: 11,
+    color: colors.textSecondary,
+    fontSize: type.caption,
     fontWeight: "700",
     textTransform: "uppercase",
     letterSpacing: 0.4,
   },
+  priorityTierHeaderHigh: {
+    color: colors.accent,
+  },
   rowAvatar: {
+    backgroundColor: colors.accentSoft,
     width: 34,
     height: 34,
-    borderRadius: 17,
+    borderRadius: radius.pill,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1055,12 +1026,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   rowTitle: {
-    fontSize: 15,
+    fontSize: type.body,
     fontWeight: "600",
     color: colors.textPrimary,
   },
   rowSubtitle: {
-    fontSize: 12,
+    fontSize: type.caption,
     color: colors.textSecondary,
     marginTop: 1,
   },
@@ -1068,13 +1039,13 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceAlt,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 999,
+    borderRadius: radius.pill,
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
   rowPillText: {
     color: colors.accent,
-    fontSize: 12,
+    fontSize: type.caption,
     fontWeight: "700",
   },
 });

@@ -1,84 +1,122 @@
 import { useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
 import { useAuth } from "../lib/AuthContext";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 
 export default function AuthScreen() {
   const { signIn, signUp } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [mode, setMode] = useState<"sign_in" | "sign_up">("sign_in");
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function handleSubmit() {
     setError(null);
+    setNotice(null);
     setIsSubmitting(true);
-    const action = mode === "sign_in" ? signIn : signUp;
-    const message = await action(email.trim(), password);
+    if (mode === "sign_in") {
+      setError(await signIn(email.trim(), password));
+    } else {
+      const result = await signUp(email.trim(), password);
+      setError(result.error);
+      if (result.needsConfirmation) {
+        setNotice(`Almost there. Open the link we sent to ${email.trim()}, then sign in.`);
+        setMode("sign_in");
+      }
+    }
     setIsSubmitting(false);
-    if (message) setError(message);
   }
+
+  const canSubmit = Boolean(email.trim() && password) && !isSubmitting;
 
   return (
     <KeyboardAvoidingView
       style={styles.container}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <Text style={styles.title}>
-        {mode === "sign_in" ? "Sign in" : "Create account"}
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <Image source={require("../../assets/icon.png")} style={styles.logo} accessibilityIgnoresInvertColors />
+      <Text style={styles.title}>Aidha</Text>
+      <Text style={styles.tagline}>
+        Say what you need to do. Aidha remembers it, and tells you when to leave.
       </Text>
 
+      {notice && (
+        <Text style={styles.notice} accessibilityLiveRegion="polite">
+          {notice}
+        </Text>
+      )}
+
+      <Text style={styles.label}>Email</Text>
       <TextInput
         style={styles.input}
-        placeholder="Email"
+        accessibilityLabel="Email"
         autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="email"
+        textContentType="username"
         keyboardType="email-address"
         value={email}
         onChangeText={setEmail}
       />
+      <Text style={styles.label}>Password</Text>
       <TextInput
         style={styles.input}
-        placeholder="Password"
+        accessibilityLabel="Password"
         secureTextEntry
+        autoComplete={mode === "sign_in" ? "current-password" : "new-password"}
+        textContentType={mode === "sign_in" ? "password" : "newPassword"}
         value={password}
         onChangeText={setPassword}
+        onSubmitEditing={() => canSubmit && handleSubmit()}
       />
 
       {error && <Text style={styles.error}>{error}</Text>}
 
       <Pressable
-        style={[styles.button, isSubmitting && styles.buttonDisabled]}
+        style={[styles.button, !canSubmit && styles.buttonDisabled]}
         onPress={handleSubmit}
-        disabled={isSubmitting}
+        disabled={!canSubmit}
+        accessibilityRole="button"
       >
         {isSubmitting ? (
           <ActivityIndicator color={colors.onSurfaceInverse} />
         ) : (
           <Text style={styles.buttonText}>
-            {mode === "sign_in" ? "Sign in" : "Sign up"}
+            {mode === "sign_in" ? "Sign in" : "Create account"}
           </Text>
         )}
       </Pressable>
 
       <Pressable
-        onPress={() => setMode(mode === "sign_in" ? "sign_up" : "sign_in")}
+        onPress={() => {
+          setError(null);
+          setNotice(null);
+          setMode(mode === "sign_in" ? "sign_up" : "sign_in");
+        }}
+        hitSlop={8}
+        accessibilityRole="button"
       >
         <Text style={styles.switchText}>
           {mode === "sign_in"
-            ? "Need an account? Sign up"
+            ? "New here? Create an account"
             : "Already have an account? Sign in"}
         </Text>
       </Pressable>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
@@ -86,24 +124,57 @@ export default function AuthScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    justifyContent: "center",
-    padding: 24,
     backgroundColor: colors.background,
   },
+  content: {
+    flexGrow: 1,
+    justifyContent: "center",
+    padding: 24,
+  },
+  logo: {
+    width: 76,
+    height: 76,
+    borderRadius: radius.medium,
+    alignSelf: "center",
+    marginBottom: 12,
+  },
   title: {
-    fontSize: 24,
+    fontSize: type.heading,
     fontWeight: "700",
-    marginBottom: 24,
     textAlign: "center",
     color: colors.textPrimary,
+  },
+  tagline: {
+    fontSize: type.body,
+    lineHeight: 21,
+    textAlign: "center",
+    color: colors.textSecondary,
+    marginTop: 6,
+    marginBottom: 28,
+  },
+  notice: {
+    fontSize: type.body,
+    lineHeight: 21,
+    color: colors.textPrimary,
+    backgroundColor: colors.accentSoft,
+    borderRadius: radius.medium,
+    overflow: "hidden",
+    padding: 14,
+    marginBottom: 16,
+  },
+  label: {
+    fontSize: type.caption,
+    fontWeight: "600",
+    color: colors.textSecondary,
+    marginBottom: 6,
   },
   input: {
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 8,
+    borderRadius: radius.small,
     padding: 12,
     marginBottom: 12,
-    fontSize: 16,
+    fontSize: type.large,
     backgroundColor: colors.surface,
     color: colors.textPrimary,
   },
@@ -113,7 +184,7 @@ const styles = StyleSheet.create({
   },
   button: {
     backgroundColor: colors.accent,
-    borderRadius: 8,
+    borderRadius: radius.pill,
     padding: 14,
     alignItems: "center",
     marginTop: 8,
@@ -123,7 +194,7 @@ const styles = StyleSheet.create({
   },
   buttonText: {
     color: colors.onSurfaceInverse,
-    fontSize: 16,
+    fontSize: type.large,
     fontWeight: "600",
   },
   switchText: {
