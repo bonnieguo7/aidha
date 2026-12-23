@@ -75,7 +75,7 @@ function TodayStackNavigator() {
           Back button says on the screens it opens. */}
       <TodayStack.Screen name="TodayList" component={TodayScreen} options={{ title: "Today", headerShown: false }} />
       <TodayStack.Screen name="StampAlbum" component={StampAlbumScreen} options={{ title: "Stamp album" }} />
-      <TodayStack.Screen name="DaySchedule" component={DayScheduleScreen} options={{ title: "Day view" }} />
+      <TodayStack.Screen name="DaySchedule" component={DayScheduleScreen} options={{ title: "Day View" }} />
       <TodayStack.Screen name="EditTask" component={EditTaskScreen} />
       <TodayStack.Screen name="HabitDetail" component={HabitDetailScreen} />
     </TodayStack.Navigator>
@@ -86,7 +86,7 @@ function TaskListStackNavigator() {
   return (
     <TaskListStack.Navigator screenOptions={screenOptions}>
       <TaskListStack.Screen name="TaskList" component={TaskListScreen} options={{ title: "Tasks" }} />
-      <TaskListStack.Screen name="DaySchedule" component={DayScheduleScreen} options={{ title: "Day view" }} />
+      <TaskListStack.Screen name="DaySchedule" component={DayScheduleScreen} options={{ title: "Day View" }} />
       <TaskListStack.Screen name="Archive" component={ArchiveScreen} />
       <TaskListStack.Screen name="EditTask" component={EditTaskScreen} />
     </TaskListStack.Navigator>
