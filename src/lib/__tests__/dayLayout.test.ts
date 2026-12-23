@@ -139,7 +139,7 @@ describe("buildDayBlocks", () => {
     expect(blocks.map((b) => b.id)).toEqual(["today"]);
   });
 
-  it("adds a leave-by block that ends where the event starts", () => {
+  it("draws only the event itself when it has a time to leave by", () => {
     const blocks = buildDayBlocks(
       [
         makeTask({
@@ -150,54 +150,7 @@ describe("buildDayBlocks", () => {
       day.start,
       day.end
     );
-    const travel = blocks.find((b) => b.kind === "travel")!;
-    expect([travel.startMinutes, travel.endMinutes]).toEqual([19 * 60 + 32, 20 * 60]);
-    expect(travel.id).toBe("t1:travel");
-  });
-
-  it("keeps a very short leave-by block tall enough to see, without ending before the event starts", () => {
-    const blocks = buildDayBlocks(
-      [
-        makeTask({
-          datetime: new Date("2026-11-14T20:00:00").toISOString(),
-          leaving_by: new Date("2026-11-14T19:55:00").toISOString(),
-        }),
-      ],
-      day.start,
-      day.end
-    );
-    const travel = blocks.find((b) => b.kind === "travel")!;
-    expect(travel.endMinutes - travel.startMinutes).toBe(15);
-  });
-
-  it("omits the leave-by block for a completed event", () => {
-    const blocks = buildDayBlocks(
-      [
-        makeTask({
-          is_completed: true,
-          datetime: new Date("2026-11-14T09:00:00").toISOString(),
-          leaving_by: new Date("2026-11-14T08:30:00").toISOString(),
-        }),
-      ],
-      day.start,
-      day.end
-    );
-    expect(blocks.map((b) => b.kind)).toEqual(["event"]);
-  });
-
-  it("clips a leave-by block that began the previous evening to midnight", () => {
-    const blocks = buildDayBlocks(
-      [
-        makeTask({
-          datetime: new Date("2026-11-14T00:20:00").toISOString(),
-          leaving_by: new Date("2026-11-13T23:50:00").toISOString(),
-        }),
-      ],
-      day.start,
-      day.end
-    );
-    const travel = blocks.find((b) => b.kind === "travel")!;
-    expect(travel.startMinutes).toBe(0);
+    expect(blocks.map((b) => [b.id, b.startMinutes])).toEqual([["t1", 20 * 60]]);
   });
 
   it("ends an event at midnight instead of running past the grid", () => {

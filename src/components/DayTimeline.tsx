@@ -1,4 +1,4 @@
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { isBirthday } from "../lib/birthdays";
@@ -191,19 +191,6 @@ function BlockView({
   const { task } = block;
   const done = task.is_completed;
 
-  if (block.kind === "travel") {
-    const leaveBy = task.leaving_by ? new Date(task.leaving_by) : null;
-    return (
-      <Pressable accessibilityRole="button" onPress={onOpen} style={[styles.block, styles.travelBlock, geometry]}>
-        <Ionicons name="car-outline" size={14} color={colors.warning} />
-        <Text style={styles.travelText} numberOfLines={roomForTwoLines ? 2 : 1}>
-          Leave by {leaveBy ? formatTime(leaveBy) : ""}
-          {roomForTwoLines && task.travel_duration_minutes != null ? ` · ${task.travel_duration_minutes} min` : ""}
-        </Text>
-      </Pressable>
-    );
-  }
-
   const isEvent = block.kind === "event";
   // "7:00 PM - 8:30 PM" once it has a duration; just the start otherwise.
   const end = task.duration_minutes ? itemEnd(task) : null;
@@ -353,21 +340,6 @@ const styles = StyleSheet.create({
     fontSize: type.micro,
     color: colors.textSecondary,
     marginTop: 1,
-  },
-  travelBlock: {
-    alignItems: "flex-start",
-    gap: 4,
-    padding: 6,
-    backgroundColor: colors.warningSoft,
-    borderWidth: 1,
-    borderColor: colors.warning,
-    borderStyle: "dashed",
-  },
-  travelText: {
-    flex: 1,
-    fontSize: type.micro,
-    fontWeight: "600",
-    color: colors.warning,
   },
   nowLine: {
     position: "absolute",

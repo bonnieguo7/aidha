@@ -8,8 +8,6 @@ export const MINUTES_PER_DAY = 24 * 60;
 // own duration when it has one; otherwise an event reads as an hour
 // (DEFAULT_EVENT_MINUTES) and a timed task as a short half-hour slot.
 const TASK_MINUTES = 30;
-// A "leave by" block shorter than this would be too thin to read or tap.
-const MIN_TRAVEL_MINUTES = 15;
 
 export function getDayBounds(date: Date): { start: Date; end: Date } {
   return {
@@ -30,7 +28,7 @@ export function dayMinutes(moment: Date, dayStart: Date, dayEnd: Date): number {
 // A calendar event this short would be too thin to read or tap.
 const MIN_EXTERNAL_MINUTES = 15;
 
-export type BlockKind = "event" | "task" | "travel";
+export type BlockKind = "event" | "task";
 
 interface Span {
   id: string;
@@ -61,9 +59,8 @@ export function buildExternalBlocks(events: ExternalEvent[], dayStart: Date, day
     });
 }
 
-// Turns a day's tasks into the blocks drawn on the grid: one block per timed
-// task/event, plus a "leave by" travel block leading up to any event that has
-// a computed departure time.
+// Turns a day's tasks into the blocks drawn on the grid: one per timed task or
+// event.
 export function buildDayBlocks(tasks: TaskRow[], dayStart: Date, dayEnd: Date): DayBlock[] {
   const blocks: DayBlock[] = [];
 
@@ -80,20 +77,6 @@ export function buildDayBlocks(tasks: TaskRow[], dayStart: Date, dayEnd: Date): 
       task,
       startMinutes,
       endMinutes: Math.min(startMinutes + length, MINUTES_PER_DAY),
-    });
-
-    // Done or already past - a departure reminder for it is no longer useful.
-    if (task.is_completed || !task.leaving_by) continue;
-    const leaveBy = new Date(task.leaving_by);
-    if (Number.isNaN(leaveBy.getTime()) || leaveBy >= start) continue;
-
-    const travelStart = dayMinutes(leaveBy, dayStart, dayEnd);
-    blocks.push({
-      id: `${task.id}:travel`,
-      kind: "travel",
-      task,
-      startMinutes: travelStart,
-      endMinutes: Math.max(startMinutes, travelStart + MIN_TRAVEL_MINUTES),
     });
   }
 
