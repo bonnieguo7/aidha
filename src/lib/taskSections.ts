@@ -1,7 +1,7 @@
 import type { TaskRow } from "../types/task";
 import { isInProgress } from "./duration";
 
-export type TaskSectionKey = "overdue" | "today" | "upcoming" | "anytime" | "done";
+export type TaskSectionKey = "overdue" | "today" | "upcoming" | "anytime";
 
 export interface TaskSection {
   key: TaskSectionKey;
@@ -39,11 +39,4 @@ export function groupOpenTasks(tasks: TaskRow[], now: Date): TaskSection[] {
     { key: "anytime", title: "Anytime", data: groups.anytime.sort(importantFirst) },
   ];
   return sections.filter((section) => section.data.length > 0);
-}
-
-// Archived tasks, the most recently finished first.
-export function groupDoneTasks(tasks: TaskRow[]): TaskSection[] {
-  if (tasks.length === 0) return [];
-  const data = [...tasks].sort((a, b) => (b.completed_at ?? "").localeCompare(a.completed_at ?? ""));
-  return [{ key: "done", title: "Completed", data }];
 }

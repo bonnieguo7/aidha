@@ -1,5 +1,5 @@
 import type { TaskRow } from "../../types/task";
-import { groupDoneTasks, groupOpenTasks } from "../taskSections";
+import { groupOpenTasks } from "../taskSections";
 
 const now = new Date(2026, 11, 22, 12, 0);
 const at = (day: number, hour: number) => new Date(2026, 11, day, hour).toISOString();
@@ -41,10 +41,4 @@ it("never calls a flexible task, or one still going, overdue", () => {
     ["Today", ["in progress"]],
     ["Anytime", ["flexible"]],
   ]);
-});
-
-it("lists archived tasks with the latest first", () => {
-  const done = [task("older", { completed_at: at(1, 9) }), task("newer", { completed_at: at(20, 9) })];
-  expect(titles(groupDoneTasks(done))).toEqual([["Completed", ["newer", "older"]]]);
-  expect(groupDoneTasks([])).toEqual([]);
 });
