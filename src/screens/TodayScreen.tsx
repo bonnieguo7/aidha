@@ -21,14 +21,15 @@ import TodayCalendarSection from "../components/TodayCalendarSection";
 import TodayHabitsSection from "../components/TodayHabitsSection";
 import { useAccomplishments } from "../lib/AccomplishmentsContext";
 import { archivePastEvents } from "../lib/autoArchivePastEvents";
-import { eventsOnDay, withoutDuplicates } from "../lib/externalEvents";
+import { eventsOnDay, linkKey, withoutDuplicates } from "../lib/externalEvents";
+import { buildTodayGroups, calendarRows, type HeroReason } from "../lib/todayGroups";
 import { useExternalEvents } from "../lib/useExternalEvents";
 import { useDepartures } from "../lib/useDepartures";
 import { useHabits } from "../lib/useHabits";
 import { getCurrentUserLocation } from "../lib/locationPermission";
 import { completeTask } from "../lib/completeTask";
 import { ensureRecurringReminders } from "../lib/ensureRecurringReminders";
-import { isInProgress, itemEnd } from "../lib/duration";
+import { itemEnd } from "../lib/duration";
 import { groupFlexibleByPriority } from "../lib/priorityTiers";
 import { refreshUpcomingDepartures } from "../lib/refreshUpcomingDepartures";
 import { updateDepartureForTask } from "../lib/scheduleDeparture";
@@ -43,17 +44,7 @@ import type { TaskRow } from "../types/task";
 
 type Props = NativeStackScreenProps<TasksStackParamList, "TodayList">;
 
-type HeroReason = "leaving" | "upcoming" | "now" | "overdue" | "priority";
 type SectionKind = "overdue" | "laterToday" | "priority" | "flexible";
-
-interface TodayGroups {
-  hero: TaskRow | null;
-  heroReason: HeroReason;
-  overdueList: TaskRow[];
-  laterTodayList: TaskRow[];
-  noDateHighPriorityList: TaskRow[];
-  flexibleList: TaskRow[];
-}
 
 function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
@@ -79,75 +70,6 @@ function formatRelative(target: Date, now: Date): string {
   const diffHours = Math.round(diffMin / 60);
   if (diffHours < 6) return `in ${diffHours} hr`;
   return `at ${formatTime(target.toISOString())}`;
-}
-
-// Groups today's open tasks/events into: one "next up" item to act on right
-// now, an overdue backlog, the rest of today's dated items, undated items
-// flagged high-priority, and undated flexible tasks (requires_downtime) that
-// otherwise never surfaced anywhere - the "downtime detection" the schema was
-// originally built for but never had a UI.
-function buildTodayGroups(rows: TaskRow[], now: Date): TodayGroups {
-  const startOfTomorrow = new Date(now);
-  startOfTomorrow.setHours(24, 0, 0, 0);
-
-  // requires_downtime is a hard override: a flexible task (e.g. "book a bus" -
-  // whose datetime may just be a computed few-days-ahead nudge, not a fixed
-  // moment) always routes to "When you have time" instead of the date/
-  // priority-based sections below, whether or not it happens to have a date.
-  // An event or task that has started but not yet ended (it has a duration) is
-  // happening now - not overdue - so it's kept out of this list and shown with
-  // the rest of today instead.
-  const overdue = rows
-    .filter((t) => !t.requires_downtime && t.datetime && new Date(t.datetime) < now && !isInProgress(t, now))
-    .sort((a, b) => (a.datetime! < b.datetime! ? -1 : 1));
-
-  const laterToday = rows
-    .filter(
-      (t) =>
-        !t.requires_downtime &&
-        t.datetime &&
-        (isInProgress(t, now) || (new Date(t.datetime) >= now && new Date(t.datetime) < startOfTomorrow))
-    )
-    .sort((a, b) => {
-      // A leaving_by that's already passed is still the more urgent signal
-      // than the event's own start time - use it whenever it exists, not
-      // only while it's still in the future.
-      const aKey = a.leaving_by ?? a.datetime!;
-      const bKey = b.leaving_by ?? b.datetime!;
-      return aKey < bKey ? -1 : 1;
-    });
-
-  const noDateHighPriority = rows.filter((t) => !t.requires_downtime && !t.datetime && t.priority === "high");
-
-  const flexible = rows.filter((t) => t.requires_downtime);
-
-  let hero: TaskRow | null = null;
-  let heroReason: HeroReason = "upcoming";
-  if (laterToday.length > 0) {
-    hero = laterToday[0];
-    // Even a leaving_by that's already passed is worth surfacing as "leaving"
-    // - formatRelative collapses anything <= 1 minute (including negative,
-    // i.e. already past) into "now", so the pill reads "Leave now" instead of
-    // silently disappearing right when it matters most.
-    heroReason = isInProgress(hero, now) ? "now" : hero.leaving_by ? "leaving" : "upcoming";
-  } else if (overdue.length > 0) {
-    hero = overdue[0];
-    heroReason = "overdue";
-  } else if (noDateHighPriority.length > 0) {
-    hero = noDateHighPriority[0];
-    heroReason = "priority";
-  }
-
-  return {
-    hero,
-    heroReason,
-    overdueList: overdue.filter((t) => t.id !== hero?.id),
-    laterTodayList: laterToday.filter((t) => t.id !== hero?.id),
-    noDateHighPriorityList: noDateHighPriority.filter((t) => t.id !== hero?.id),
-    // Flexible/whenever tasks are never selected as hero (see above), so no
-    // exclusion needed here.
-    flexibleList: flexible,
-  };
 }
 
 // Color means urgency here: amber for overdue, neutral for everything else.
@@ -185,14 +107,20 @@ export default function TodayScreen({ navigation }: Props) {
   const departures = useDepartures(allTasks);
 
   const now = useMemo(() => new Date(), [allTasks]);
-  const groups = useMemo(() => buildTodayGroups(allTasks, now), [allTasks, now]);
-  const flexibleTiers = useMemo(() => groupFlexibleByPriority(groups.flexibleList), [groups.flexibleList]);
   // What's still ahead today in the phone's calendars.
   const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const calendar = useExternalEvents(dayStart, new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
-  const calendarToday = withoutDuplicates(eventsOnDay(calendar.events, now), allTasks).filter(
-    (e) => new Date(e.end) > now
+  const calendarToday = useMemo(
+    () => withoutDuplicates(eventsOnDay(calendar.events, now), allTasks).filter((e) => new Date(e.end) > now),
+    [calendar.events, allTasks, now]
   );
+  const groups = useMemo(
+    () => buildTodayGroups(allTasks, now, calendarRows(calendarToday)),
+    [allTasks, now, calendarToday]
+  );
+  // The event shown as "Next up" isn't listed again below it.
+  const calendarListed = calendarToday.filter((e) => `calendar:${linkKey(e)}` !== groups.hero?.id);
+  const flexibleTiers = useMemo(() => groupFlexibleByPriority(groups.flexibleList), [groups.flexibleList]);
 
   async function loadTasks(): Promise<TaskRow[]> {
     setError(null);
@@ -416,7 +344,7 @@ export default function TodayScreen({ navigation }: Props) {
                   </Pressable>
                 </View>
               )}
-              <TodayCalendarSection events={calendarToday} day={now} />
+              <TodayCalendarSection events={calendarListed} day={now} />
               {habitsSection}
             </>
           ) : (
@@ -433,7 +361,9 @@ export default function TodayScreen({ navigation }: Props) {
                   busy={busyId === groups.hero.id}
                   leftAt={departures.leftFor(groups.hero)?.left_at ?? null}
                   isLeaving={departures.leavingId === groups.hero.id}
-                  onLeave={departures.isAvailable ? () => departures.leave(groups.hero!) : null}
+                  onLeave={
+                    departures.isAvailable && !groups.hero.calendar_draft ? () => departures.leave(groups.hero!) : null
+                  }
                   onOpen={() => openTask(groups.hero!)}
                   onComplete={() => handleComplete(groups.hero!)}
                   onSnooze={() => setSnoozing(groups.hero!)}
@@ -501,7 +431,7 @@ export default function TodayScreen({ navigation }: Props) {
                 </Section>
               )}
 
-              <TodayCalendarSection events={calendarToday} day={now} />
+              <TodayCalendarSection events={calendarListed} day={now} />
 
               {habitsSection}
 
