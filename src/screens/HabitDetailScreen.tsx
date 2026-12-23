@@ -83,7 +83,7 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
     loadId.current += 1;
     const next = [...checkins, data];
     setCheckins(next);
-    recordCheckin(habit.cadence, statusesFor([habit], next, new Date())[0].progress);
+    recordCheckin(habit, statusesFor([habit], next, new Date())[0].progress);
     refreshHabitReminders();
   }
 

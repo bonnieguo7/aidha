@@ -37,10 +37,13 @@ aidha/
       ensureRecurringReminders.ts  upgrades/repairs repeating reminders when lists load
       scheduleDeparture.ts      updateDepartureForTask orchestration
       constants.ts              DEPARTURE_BUFFER_MINUTES
+      stamps.ts                 stamp album rules: which stamp, postmark text, on-time verdict (pure, unit tested)
+      departures.ts             "I left!": record/undo leaving for something
     screens/
       AuthScreen.tsx            email/password sign in/up
       NewTaskScreen.tsx          input -> parse-task -> TaskCard -> Save
       TaskListScreen.tsx         saved tasks, grouped by has-date / no-date
+      StampAlbumScreen.tsx       one page of stamps per day
       EditTaskScreen.tsx         per-field edit + "Ask AI" NL edit + Leaving by
     components/
       TaskCard.tsx               structured result card, flags needs_clarification
@@ -48,10 +51,13 @@ aidha/
       DayTimeline.tsx            24-hour grid with event blocks and "leave by" blocks
     types/
       task.ts                    ParsedTask (LLM output) + TaskRow (DB row)
+  scripts/
+    render-stamps.mjs          draws the stamp images in assets/stamps
   supabase/
     migrations/
       ..._create_tasks_table.sql       tasks table + row-level security policies
       ..._add_departure_fields.sql     latitude/longitude/leaving_by/etc.
+      ..._create_departures.sql        one row per "I left!" tap
       ..._add_duration_minutes.sql     events' duration_minutes (null = none set)
     functions/
       parse-task/index.ts        Deno Edge Function: calls Claude, validates w/ Zod
