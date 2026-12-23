@@ -1,5 +1,8 @@
 import { registerRootComponent } from 'expo';
 
+// Here rather than in a screen: iOS can start the app in the background, with no
+// screens, to run the task this defines.
+import './src/lib/departureFence';
 import App from './App';
 
 // registerRootComponent calls AppRegistry.registerComponent('main', () => App);

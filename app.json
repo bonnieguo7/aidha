@@ -33,7 +33,9 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Aidha uses your location to estimate travel time and let you know when it's time to leave for a task."
+          "locationWhenInUsePermission": "Aidha uses your location to estimate travel time and let you know when it's time to leave for a task.",
+          "locationAlwaysAndWhenInUsePermission": "With Always access, Aidha can update your leave-by times when you move, even while it's closed.",
+          "isIosBackgroundLocationEnabled": true
         }
       ],
       [

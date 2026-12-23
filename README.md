@@ -36,6 +36,8 @@ aidha/
       recurringTriggers.ts      which repeating notifications a repeat rule needs (pure, unit tested)
       ensureRecurringReminders.ts  upgrades/repairs repeating reminders when lists load
       scheduleDeparture.ts      updateDepartureForTask orchestration
+      departureFence.ts         wakes the closed app when you move (iOS geofence, opt-in in Profile)
+      departureRecheck.ts       which "leaving by" times to recalculate after a move
       constants.ts              DEPARTURE_BUFFER_MINUTES
       stamps.ts                 stamp album rules: which stamp, postmark text, on-time verdict (pure, unit tested)
       departures.ts             "I left!": record/undo leaving for something

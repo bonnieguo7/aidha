@@ -195,3 +195,31 @@ describe("refreshLeavingNotification - new notes text, same time", () => {
     expect(scheduleLeavingNotification).not.toHaveBeenCalled();
   });
 });
+
+describe("updateDepartureForTask - a background recheck", () => {
+  const task = () =>
+    ({
+      ...erroredTask(),
+      leaving_by_error: false,
+      latitude: 40.7,
+      longitude: -74,
+      resolved_address: "70 Pine St",
+      leaving_by: new Date(Date.now() + 2 * 3600_000).toISOString(),
+      leaving_notification_id: "old-id",
+    }) as unknown as TaskRow;
+
+  it("keeps the time and its reminder when the route can't be fetched", async () => {
+    mockRoute.mockResolvedValue(null);
+    const before = task();
+    expect(await updateDepartureForTask(before, here, { isRecheck: true })).toBe(before);
+    expect(cancelNotification).not.toHaveBeenCalled();
+  });
+
+  it("keeps the place already found", async () => {
+    mockRoute.mockResolvedValue({ durationMinutes: 20, directionsSummary: null });
+    const updated = await updateDepartureForTask(task(), here, { isRecheck: true });
+    expect(mockGeocode).not.toHaveBeenCalled();
+    expect(updated.travel_duration_minutes).toBe(20);
+    expect(updated.resolved_address).toBe("70 Pine St");
+  });
+});

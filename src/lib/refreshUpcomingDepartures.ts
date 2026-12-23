@@ -20,9 +20,8 @@ function isDepartureRecheckCandidate(task: TaskRow, now: Date): boolean {
 // list refreshes (screen focus or pull-to-refresh), so a "leaving by" set up
 // earlier from a different location gets corrected as departure nears,
 // instead of only ever being recomputed when the user happens to re-edit the
-// task. Foreground-only: this can only run while the app is open, so a task
-// never reopened before its event just keeps whatever "leaving by" was last
-// computed - see getCurrentUserLocation for why there's no background path.
+// task. This only runs while the app is open; departureFence.ts covers moves
+// made while it's closed, for users who switch that on.
 export async function refreshUpcomingDepartures(rows: TaskRow[]): Promise<TaskRow[]> {
   const now = new Date();
   const upcoming = rows.filter((t) => isDepartureRecheckCandidate(t, now));

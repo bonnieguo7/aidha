@@ -66,15 +66,27 @@ export async function refreshLeavingNotification(task: TaskRow): Promise<TaskRow
 // notification - never leaving an orphaned one behind. Safe to call after any
 // edit; it's a cheap no-op write when there's nothing to compute and nothing
 // previously computed to clear.
-export async function updateDepartureForTask(task: TaskRow, userLocation: Coords): Promise<TaskRow> {
+//
+// `isRecheck` is for updating a time in the background, where requests often
+// fail and nobody is looking: a failure then leaves the task and its reminder as
+// they were, and the place already found is kept rather than looked up again.
+export async function updateDepartureForTask(
+  task: TaskRow,
+  userLocation: Coords,
+  { isRecheck = false }: { isRecheck?: boolean } = {}
+): Promise<TaskRow> {
   if (!task.location_raw_text || !task.datetime) {
     await cancelNotification(task.leaving_notification_id);
     if (!hasDepartureData(task)) return task;
     return applyPatch(task, CLEARED_DEPARTURE_FIELDS);
   }
 
-  const destination = await geocodeLocation(task.location_raw_text, userLocation);
+  const destination =
+    isRecheck && task.latitude !== null && task.longitude !== null
+      ? { latitude: task.latitude, longitude: task.longitude, formattedAddress: task.resolved_address }
+      : await geocodeLocation(task.location_raw_text, userLocation);
   if (!destination) {
+    if (isRecheck) return task;
     await cancelNotification(task.leaving_notification_id);
     return applyPatch(task, { ...CLEARED_DEPARTURE_FIELDS, leaving_by_error: true });
   }
@@ -82,6 +94,7 @@ export async function updateDepartureForTask(task: TaskRow, userLocation: Coords
   const eventTime = new Date(task.datetime);
   const travelResult = await selectTravelRoute(userLocation, destination, eventTime, task.travel_mode);
   if (travelResult === null) {
+    if (isRecheck) return task;
     await cancelNotification(task.leaving_notification_id);
     return applyPatch(task, {
       latitude: destination.latitude,

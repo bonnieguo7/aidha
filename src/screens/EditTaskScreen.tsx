@@ -618,6 +618,10 @@ function EditTaskScreenContent({ route, navigation }: Props) {
     if (patch.location !== undefined) {
       dbPatch.location_raw_text = patch.location ? patch.location.raw_text : null;
       dbPatch.location_place_type = patch.location ? patch.location.place_type : null;
+      // What was looked up for the old location no longer applies.
+      dbPatch.resolved_address = null;
+      dbPatch.latitude = null;
+      dbPatch.longitude = null;
     }
     if (patch.recurring !== undefined) {
       dbPatch.recurring_frequency = patch.recurring ? patch.recurring.frequency : null;

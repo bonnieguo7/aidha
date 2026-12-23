@@ -40,6 +40,18 @@ export async function ensureNotificationPermission(): Promise<boolean> {
   return status === "granted";
 }
 
+function leavingContent(task: TaskRow): Notifications.NotificationContentInput {
+  const where =
+    task.location_raw_text && task.travel_duration_minutes != null
+      ? `${task.location_raw_text} - about ${task.travel_duration_minutes} min away`
+      : task.location_raw_text;
+  return { title: `Time to leave for ${task.title}`, body: reminderBody(task, where) };
+}
+
+// One per task, so scheduling again replaces it - even when the app and a
+// background recheck do so at the same moment.
+const leavingId = (task: TaskRow) => `leaving:${task.id}`;
+
 // Schedules the "time to leave" local notification and returns its id (so it can
 // be cancelled/rescheduled later), or null if permission was denied or leavingBy
 // has already passed - in either case there's nothing to schedule.
@@ -52,17 +64,21 @@ export async function scheduleLeavingNotification(
   const granted = await ensureNotificationPermission();
   if (!granted) return null;
 
-  const where =
-    task.location_raw_text && task.travel_duration_minutes != null
-      ? `${task.location_raw_text} - about ${task.travel_duration_minutes} min away`
-      : task.location_raw_text;
-
   return Notifications.scheduleNotificationAsync({
-    content: {
-      title: `Time to leave for ${task.title}`,
-      body: reminderBody(task, where),
-    },
+    identifier: leavingId(task),
+    content: leavingContent(task),
     trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: leavingBy },
+  });
+}
+
+// The same reminder, shown now. Never asks for permission: it's sent from the
+// background.
+export async function notifyLeaveNow(task: TaskRow): Promise<void> {
+  if (!(await hasNotificationPermission())) return;
+  await Notifications.scheduleNotificationAsync({
+    identifier: leavingId(task),
+    content: leavingContent(task),
+    trigger: null,
   });
 }
 

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
+import { pauseFence } from "./departureFence";
 import { registerPushToStartListener } from "./liveActivity";
 import { supabase } from "./supabase";
 
@@ -57,6 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function signOut() {
+    await pauseFence();
     await supabase.auth.signOut();
   }
 

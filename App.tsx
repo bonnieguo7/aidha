@@ -4,11 +4,12 @@ import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
-import { useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, AppState, StyleSheet, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AccomplishmentsProvider } from "./src/lib/AccomplishmentsContext";
 import { AuthProvider, useAuth } from "./src/lib/AuthContext";
+import { syncFence } from "./src/lib/departureFence";
 import { colors } from "./src/lib/theme";
 import { useNudgeTaps } from "./src/lib/useNudgeTaps";
 import ArchiveScreen from "./src/screens/ArchiveScreen";
@@ -132,6 +133,16 @@ function AppNavigator() {
   useNudgeTaps(isNavigationReady && Boolean(session), (open) => {
     (navigationRef.navigate as (name: string, params: object) => void)("New Task", { open, at: Date.now() });
   });
+
+  const userId = session?.user.id;
+  useEffect(() => {
+    if (!userId) return;
+    syncFence();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") syncFence();
+    });
+    return () => subscription.remove();
+  }, [userId]);
 
   if (isLoading) {
     return (
