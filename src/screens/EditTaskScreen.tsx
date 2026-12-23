@@ -42,6 +42,7 @@ import type {
   TaskPatch,
   TaskRow,
   TaskType,
+  TravelMode,
 } from "../types/task";
 
 type Props = NativeStackScreenProps<TasksStackParamList, "EditTask">;
@@ -99,6 +100,14 @@ function datePartsToIso(date: string, time: string): string | null {
   if (Number.isNaN(result.getTime())) throw new Error("Invalid date or time.");
   return result.toISOString();
 }
+
+const RECOMMENDED = "recommended";
+const TRAVEL_OPTIONS: { label: string; value: TravelMode | typeof RECOMMENDED }[] = [
+  { label: "Recommended", value: RECOMMENDED },
+  { label: "Transit", value: "transit" },
+  { label: "Drive", value: "driving" },
+  { label: "Walk", value: "walking" },
+];
 
 function formatDateDisplay(iso: string | null): string {
   if (!iso) return "Not set";
@@ -506,6 +515,40 @@ function EditTaskScreenContent({ route, navigation }: Props) {
       // A retry that fails again would otherwise change nothing on screen, which
       // looks like the tap did nothing.
       setError("Still unable to calculate. The maps service may be having trouble - try again in a minute.");
+    }
+  }
+  // The user's own way of getting there, or null for the recommended one. Saved on
+  // the task, so later rechecks of the travel time keep to it.
+  async function chooseTravelMode(mode: TravelMode | null) {
+    if (isSettingUpDeparture || (taskData.travel_mode ?? null) === mode) return;
+    setIsSettingUpDeparture(true);
+    setError(null);
+    try {
+      const userLocation = await getCurrentUserLocation();
+      if (!userLocation) {
+        setError("Couldn't access your location. Check that location access is enabled for this app, then try again.");
+        return;
+      }
+      const row = await savedRow();
+      const { data, error: saveError } = await supabase
+        .from("tasks")
+        .update({ travel_mode: mode })
+        .eq("id", row.id)
+        .select()
+        .single();
+      if (saveError || !data) {
+        setError("Couldn't save how you're getting there. Please try again.");
+        return;
+      }
+      const saved = data as TaskRow;
+      const updated = await updateDepartureForTask(saved, userLocation);
+      setTaskData(updated);
+      // Handed back unchanged when the new time couldn't be saved.
+      if (updated === saved) setError("Your choice is saved, but the time to leave couldn't be updated.");
+    } catch {
+      setError("Couldn't update the time to leave. Please try again.");
+    } finally {
+      setIsSettingUpDeparture(false);
     }
   }
   // Runs after any manual (non-title) field save. Silently asks the model whether the
@@ -1013,20 +1056,31 @@ function EditTaskScreenContent({ route, navigation }: Props) {
                             ? isSettingUpDeparture
                               ? "Retrying…"
                               : "Unable to calculate - tap to retry"
-                            : formatTimeDisplay(taskData.leaving_by)
+                            : isSettingUpDeparture
+                              ? "Updating…"
+                              : formatTimeDisplay(taskData.leaving_by)
                         }
                         // The distance, starting point and directions go on their own
                         // lines under the time, so a long route isn't cut off.
                         details={taskData.leaving_by_error ? undefined : leavingByDetails(taskData)}
                         valueLines={2}
                         valueColor={taskData.leaving_by_error ? colors.warning : colors.accent}
-                        expanded={false}
-                        // A failed calculation can be retried by tapping the row; a
-                        // successful one is display-only, and so is the row mid-retry.
-                        onToggle={taskData.leaving_by_error ? handleSetupDeparture : () => {}}
-                        readOnly={!taskData.leaving_by_error || isSettingUpDeparture}
+                        // Tapping opens the ways to get there. After a failed calculation it
+                        // retries instead, with the choices left open if one was made, since
+                        // that way may be what has no route.
+                        expanded={taskData.leaving_by_error ? Boolean(taskData.travel_mode) : Boolean(expanded.travel)}
+                        onToggle={taskData.leaving_by_error ? handleSetupDeparture : () => toggleField("travel")}
+                        readOnly={isSettingUpDeparture}
                         bordered={false}
-                      />
+                      >
+                        <Text style={styles.travelLabel}>How are you getting there?</Text>
+                        <SegmentedControl
+                          compact
+                          options={TRAVEL_OPTIONS}
+                          value={taskData.travel_mode ?? RECOMMENDED}
+                          onChange={(value) => chooseTravelMode(value === RECOMMENDED ? null : value)}
+                        />
+                      </FieldRow>
                     )}
                   </View>
 
@@ -1241,6 +1295,11 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     fontWeight: "500",
     marginTop: 1,
+  },
+  travelLabel: {
+    fontSize: type.caption,
+    color: colors.textSecondary,
+    marginBottom: 8,
   },
   fieldEditor: {
     paddingBottom: 14,

@@ -128,4 +128,15 @@ describe("completeTask", () => {
 
     expect(result).toEqual({ next: null, error: null, completed: true });
   });
+
+  it("keeps the chosen way of getting there on the next occurrence", async () => {
+    mockUpdateSelect.mockResolvedValue({ data: [{ id: "task-1" }], error: null });
+
+    await completeTask(makeTask({ travel_mode: "walking" }));
+    expect(mockInsert.mock.calls[0][0]).toMatchObject({ travel_mode: "walking" });
+
+    // Left out, not null, so it works on a database without the column.
+    await completeTask(makeTask());
+    expect(mockInsert.mock.calls[1][0]).not.toHaveProperty("travel_mode");
+  });
 });

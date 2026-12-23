@@ -6,6 +6,7 @@ export type DateCertainty = "exact" | "approximate" | "none";
 export type PlaceType = "specific_address" | "known_place" | "category" | "none";
 export type RecurringFrequency = "daily" | "weekly" | "monthly" | "yearly";
 export type Priority = "high" | "normal" | "low";
+export type TravelMode = "transit" | "walking" | "driving";
 export type ClarificationField = "priority" | "datetime" | "location" | "recurrence";
 
 // Shape returned by the parse-task Edge Function (mirrors the extract_task tool schema).
@@ -115,6 +116,9 @@ export interface TaskRow {
   departure_origin_label: string | null;
   travel_duration_minutes: number | null;
   travel_directions_summary: string | null;
+  // How the user chose to get there. Null (or absent, on a database without the
+  // column yet) = the app's recommendation.
+  travel_mode?: TravelMode | null;
   leaving_by: string | null;
   leaving_notification_id: string | null;
   leaving_by_error: boolean;

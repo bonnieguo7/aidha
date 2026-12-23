@@ -96,6 +96,15 @@ describe("updateDepartureForTask - retrying a task stuck on 'Unable to calculate
 });
 
 
+it("looks the route up by the mode the user chose", async () => {
+  mockGeocode.mockResolvedValue({ latitude: 40.7, longitude: -74.0, formattedAddress: "70 Pine St" });
+  mockRoute.mockResolvedValue({ durationMinutes: 12, directionsSummary: "12 mins drive" });
+
+  await updateDepartureForTask({ ...erroredTask(), travel_mode: "driving" }, here);
+
+  expect(mockRoute.mock.calls[0][3]).toBe("driving");
+});
+
 describe("updateDepartureForTask - Live Activity restart after rescheduling", () => {
   const STARTED = new Date(Date.now() - 10 * 60_000).toISOString();
 
