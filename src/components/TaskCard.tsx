@@ -56,10 +56,8 @@ export default function TaskCard({ task }: { task: ParsedTask }) {
       : "No deadline set";
 
   const showLocation = Boolean(task.location) || isFlagged("location");
-  // A task with no priority is assumed low, so it's never "unclear"; only an
-  // event (which has none) could still be flagged.
+  // Never "unclear": a task with none is assumed low, and an event has none.
   const priority = effectivePriority(task);
-  const showPriority = Boolean(priority) || isFlagged("priority");
   const showRecurrence = Boolean(task.recurring) || isFlagged("recurrence");
   const notes = notesPreview(task.notes);
 
@@ -82,13 +80,7 @@ export default function TaskCard({ task }: { task: ParsedTask }) {
 
       {showWhen && <Row icon="calendar-outline" text={whenText} flagged={isFlagged("datetime")} />}
 
-      {showPriority && (
-        <Row
-          icon="flag-outline"
-          text={priority ? `${PRIORITY_LABELS[priority]} priority` : "Priority unclear"}
-          flagged={!priority && isFlagged("priority")}
-        />
-      )}
+      {priority && <Row icon="flag-outline" text={`${PRIORITY_LABELS[priority]} priority`} flagged={false} />}
 
       {showRecurrence && (
         <Row

@@ -1,5 +1,6 @@
 import type { TaskRow } from "../types/task";
 import { isInProgress } from "./duration";
+import { DEFAULT_TASK_PRIORITY, effectivePriority } from "./priority";
 
 export type TaskSectionKey = "overdue" | "today" | "upcoming" | "anytime";
 
@@ -12,8 +13,8 @@ export interface TaskSection {
 const PRIORITY_RANK = { high: 0, normal: 1, low: 2 };
 
 const soonestFirst = (a: TaskRow, b: TaskRow) => a.datetime!.localeCompare(b.datetime!);
-const importantFirst = (a: TaskRow, b: TaskRow) =>
-  PRIORITY_RANK[a.priority ?? "low"] - PRIORITY_RANK[b.priority ?? "low"] || a.title.localeCompare(b.title);
+const rank = (t: TaskRow) => PRIORITY_RANK[effectivePriority(t) ?? DEFAULT_TASK_PRIORITY];
+const importantFirst = (a: TaskRow, b: TaskRow) => rank(a) - rank(b) || a.title.localeCompare(b.title);
 
 // Open tasks by when they need doing. A flexible task's date is only a nudge
 // (as on Today), so it's always "Anytime" and never overdue.

@@ -12,8 +12,8 @@ describe("effectivePriority", () => {
     expect(DEFAULT_TASK_PRIORITY).toBe("low");
   });
 
-  it("leaves an event's priority alone, set or not", () => {
+  it("gives an event none, even if one is stored", () => {
     expect(effectivePriority({ type: "event", priority: null })).toBeNull();
-    expect(effectivePriority({ type: "event", priority: "high" })).toBe("high");
+    expect(effectivePriority({ type: "event", priority: "high" })).toBeNull();
   });
 });

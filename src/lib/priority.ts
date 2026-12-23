@@ -6,11 +6,11 @@ import type { Priority, TaskType } from "../types/task";
 // it's treated as low rather than as a separate unknown state.
 export const DEFAULT_TASK_PRIORITY: Priority = "low";
 
-// The priority to display and group by. Events have no priority at all (their
-// fixed time already says how urgent they are), so theirs stays null.
+// The priority to display, group by and save. Only tasks have one: an event's
+// fixed time already says how urgent it is, so any left on one is ignored.
 export function effectivePriority(item: { type: TaskType; priority: Priority | null }): Priority | null {
-  if (item.priority) return item.priority;
-  return item.type === "task" ? DEFAULT_TASK_PRIORITY : null;
+  if (item.type === "event") return null;
+  return item.priority ?? DEFAULT_TASK_PRIORITY;
 }
 
 // What each priority is called, everywhere it's shown.

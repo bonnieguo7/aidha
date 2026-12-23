@@ -1,3 +1,4 @@
+import { effectivePriority } from "./priority";
 import { draftFromEvent, spansDays } from "./calendarCopy";
 import { isInProgress } from "./duration";
 import type { ExternalEvent } from "./externalEvents";
@@ -60,7 +61,7 @@ export function buildTodayGroups(rows: TaskRow[], now: Date, calendar: TaskRow[]
     )
     .sort((a, b) => startsAt(a) - startsAt(b));
 
-  const noDateHighPriority = rows.filter((t) => !t.requires_downtime && !t.datetime && t.priority === "high");
+  const noDateHighPriority = rows.filter((t) => !t.requires_downtime && !t.datetime && effectivePriority(t) === "high");
 
   const flexible = rows.filter((t) => t.requires_downtime);
 

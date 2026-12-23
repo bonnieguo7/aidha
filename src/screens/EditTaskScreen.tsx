@@ -50,7 +50,6 @@ import type {
 type Props = NativeStackScreenProps<TasksStackParamList, "EditTask">;
 
 const NO_RECURRENCE = "none" as const;
-const NO_PRIORITY = "none" as const;
 // What a new date & time starts on.
 const DEFAULT_TIME = "09:00";
 const PRESET_MINUTES: readonly number[] = DURATION_PRESETS;
@@ -603,7 +602,7 @@ function EditTaskScreenContent({ route, navigation }: Props) {
       recurring: t.recurring_frequency
         ? { frequency: t.recurring_frequency, interval_detail: t.recurring_detail ?? "" }
         : null,
-      priority: t.priority,
+      priority: effectivePriority(t),
       requires_downtime: t.requires_downtime,
       duration_minutes: t.duration_minutes,
     };
@@ -624,7 +623,10 @@ function EditTaskScreenContent({ route, navigation }: Props) {
       dbPatch.recurring_frequency = patch.recurring ? patch.recurring.frequency : null;
       dbPatch.recurring_detail = patch.recurring ? patch.recurring.interval_detail : null;
     }
-    if (patch.priority !== undefined) dbPatch.priority = patch.priority;
+    if (patch.priority !== undefined) {
+      if ((patch.type ?? taskData.type) === "task") dbPatch.priority = patch.priority;
+      else if (patch.priority) setAskError("Only tasks have a priority.");
+    }
     if (patch.requires_downtime !== undefined) dbPatch.requires_downtime = patch.requires_downtime;
     if (patch.duration_minutes !== undefined) dbPatch.duration_minutes = patch.duration_minutes;
 
@@ -744,9 +746,8 @@ function EditTaskScreenContent({ route, navigation }: Props) {
     if (type !== taskData.type) saveField("type", { type });
   }
 
-  function choosePriority(priority: Priority | typeof NO_PRIORITY) {
-    const next = priority === NO_PRIORITY ? null : priority;
-    if (next !== taskData.priority) saveField("priority", { priority: next });
+  function choosePriority(priority: Priority) {
+    if (priority !== taskData.priority) saveField("priority", { priority });
   }
 
   function chooseDuration(minutes: number | null) {
@@ -804,7 +805,7 @@ function EditTaskScreenContent({ route, navigation }: Props) {
 
   const hasDate = Boolean(taskData.datetime);
   const anchor = taskData.datetime ? new Date(taskData.datetime) : null;
-  const priorityValue = effectivePriority(taskData) ?? NO_PRIORITY;
+  const priorityValue = effectivePriority(taskData);
   const durationIsPreset =
     taskData.duration_minutes === null || PRESET_MINUTES.includes(taskData.duration_minutes);
   const busy = (key: string) => savingField === key;
@@ -1090,19 +1091,21 @@ function EditTaskScreenContent({ route, navigation }: Props) {
                     )}
                   </View>
 
-                  <Text style={styles.sectionLabel}>Priority</Text>
-                  <SegmentedControl
-                    options={[
-                      // "None" is only meaningful for an event; for a task, no priority
-                      // simply means low, so Low is the way to say it.
-                      ...(taskData.type === "task" ? [] : [{ label: "None", value: NO_PRIORITY }]),
-                      { label: "Low", value: "low" as Priority },
-                      { label: PRIORITY_LABELS.normal, value: "normal" as Priority },
-                      { label: "High", value: "high" as Priority },
-                    ]}
-                    value={priorityValue}
-                    onChange={choosePriority}
-                  />
+                  {/* Null for an event, which has no priority. */}
+                  {priorityValue && (
+                    <>
+                      <Text style={styles.sectionLabel}>Priority</Text>
+                      <SegmentedControl
+                        options={[
+                          { label: "Low", value: "low" as Priority },
+                          { label: PRIORITY_LABELS.normal, value: "normal" as Priority },
+                          { label: "High", value: "high" as Priority },
+                        ]}
+                        value={priorityValue}
+                        onChange={choosePriority}
+                      />
+                    </>
+                  )}
 
                   <Text style={styles.sectionLabel}>Ask AI</Text>
                   <Text style={styles.askHint}>Describe a change in your own words, like "move it to Friday at 3".</Text>

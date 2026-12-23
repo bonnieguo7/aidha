@@ -42,3 +42,8 @@ it("never calls a flexible task, or one still going, overdue", () => {
     ["Anytime", ["flexible"]],
   ]);
 });
+
+it("doesn't let a priority left on an event move it above tasks", () => {
+  const sections = groupOpenTasks([task("an event", { type: "event", priority: "high" }), task("task", { priority: "normal" })], now);
+  expect(titles(sections)).toEqual([["Anytime", ["task", "an event"]]]);
+});

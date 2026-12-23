@@ -7,12 +7,11 @@ import LocationSearch from "./LocationSearch";
 import type { LocationChoice } from "../lib/locationSearch";
 import { formatDuration } from "../lib/duration";
 import { notesPreview } from "../lib/notes";
-import { effectivePriority, PRIORITY_LABELS } from "../lib/priority";
+import { DEFAULT_TASK_PRIORITY, effectivePriority, PRIORITY_LABELS } from "../lib/priority";
 import { colors } from "../lib/theme";
 import type { ParsedTask, Priority, RecurringFrequency, TaskType } from "../types/task";
 
 const NO_RECURRENCE = "none" as const;
-const NO_PRIORITY = "none" as const;
 
 // result.datetime is a naive local "YYYY-MM-DDTHH:mm:ss" string (the AI's own
 // output format, not yet UTC-converted - that only happens at insert time in
@@ -91,9 +90,7 @@ export default function PendingTaskFields({
   const [durationDraft, setDurationDraft] = useState<number | null>(task.duration_minutes);
   const [notesDraft, setNotesDraft] = useState(task.notes ?? "");
   const [isSearchingLocation, setIsSearchingLocation] = useState(false);
-  const [priorityDraft, setPriorityDraft] = useState<Priority | typeof NO_PRIORITY>(
-    effectivePriority(task) ?? NO_PRIORITY
-  );
+  const [priorityDraft, setPriorityDraft] = useState<Priority>(task.priority ?? DEFAULT_TASK_PRIORITY);
   const [recurrenceFrequencyDraft, setRecurrenceFrequencyDraft] = useState<
     RecurringFrequency | typeof NO_RECURRENCE
   >(task.recurring?.frequency ?? NO_RECURRENCE);
@@ -137,7 +134,7 @@ export default function PendingTaskFields({
         setNotesDraft(task.notes ?? "");
         break;
       case "priority":
-        setPriorityDraft(effectivePriority(task) ?? NO_PRIORITY);
+        setPriorityDraft(task.priority ?? DEFAULT_TASK_PRIORITY);
         break;
       case "recurrence":
         setRecurrenceFrequencyDraft(task.recurring?.frequency ?? NO_RECURRENCE);
@@ -203,7 +200,7 @@ export default function PendingTaskFields({
   }
 
   function handleSavePriority() {
-    onChange({ ...task, priority: priorityDraft === NO_PRIORITY ? null : priorityDraft });
+    onChange({ ...task, priority: priorityDraft });
     closeField("priority");
   }
 
@@ -218,6 +215,8 @@ export default function PendingTaskFields({
     closeField("recurrence");
   }
 
+  // Null for an event, which has no priority.
+  const priority = effectivePriority(task);
   const showDateTimeRows = task.date_certainty !== "none";
 
   return (
@@ -318,27 +317,26 @@ export default function PendingTaskFields({
         onToggle={() => setIsSearchingLocation(true)}
       />
 
-      <FieldRow
-        icon="flag-outline"
-        label="Priority"
-        value={PRIORITY_LABELS[effectivePriority(task)!] ?? "None"}
-        expanded={!!expanded.priority}
-        onToggle={() => toggleField("priority")}
-      >
-        <SegmentedControl
-          options={[
-            // "None" is only meaningful for an event; for a task, no priority
-            // simply means low, so Low is the way to say it.
-            ...(task.type === "task" ? [] : [{ label: "None", value: NO_PRIORITY }]),
-            { label: "Low", value: "low" as Priority },
-            { label: PRIORITY_LABELS.normal, value: "normal" as Priority },
-            { label: "High", value: "high" as Priority },
-          ]}
-          value={priorityDraft}
-          onChange={setPriorityDraft}
-        />
-        <EditorActions onSave={handleSavePriority} onCancel={() => closeField("priority")} saving={false} />
-      </FieldRow>
+      {priority && (
+        <FieldRow
+          icon="flag-outline"
+          label="Priority"
+          value={PRIORITY_LABELS[priority]}
+          expanded={!!expanded.priority}
+          onToggle={() => toggleField("priority")}
+        >
+          <SegmentedControl
+            options={[
+              { label: "Low", value: "low" as Priority },
+              { label: PRIORITY_LABELS.normal, value: "normal" as Priority },
+              { label: "High", value: "high" as Priority },
+            ]}
+            value={priorityDraft}
+            onChange={setPriorityDraft}
+          />
+          <EditorActions onSave={handleSavePriority} onCancel={() => closeField("priority")} saving={false} />
+        </FieldRow>
+      )}
 
       <FieldRow
         icon="repeat-outline"
