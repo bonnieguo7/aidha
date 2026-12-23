@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Animated, StyleSheet, Text, View } from "react-native";
+import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "../lib/theme";
 
@@ -7,12 +7,16 @@ export interface Celebration {
   // Changes for every celebration, so the same message twice still replays.
   id: number;
   title: string;
+  // Adds an Undo button.
+  onUndo?: () => void;
 }
 
 const HOLD_MS = 1600;
+// Long enough to notice a mistake and reach the button.
+const HOLD_WITH_UNDO_MS = 5000;
 
 // A small toast that drops in at the top of the screen after a task is
-// completed. Never blocks touches.
+// completed. Only its Undo button takes touches.
 export default function CelebrationToast({
   celebration,
   onDone,
@@ -30,7 +34,7 @@ export default function CelebrationToast({
     appear.setValue(0);
     const animation = Animated.sequence([
       Animated.spring(appear, { toValue: 1, friction: 6, useNativeDriver: true }),
-      Animated.delay(HOLD_MS),
+      Animated.delay(celebration.onUndo ? HOLD_WITH_UNDO_MS : HOLD_MS),
       Animated.timing(appear, { toValue: 0, duration: 220, useNativeDriver: true }),
     ]);
     animation.start(({ finished }) => {
@@ -44,7 +48,7 @@ export default function CelebrationToast({
   if (!celebration) return null;
 
   return (
-    <View style={[styles.wrap, { top: insets.top + 8 }]}>
+    <View style={[styles.wrap, { top: insets.top + 8 }]} pointerEvents="box-none">
       <Animated.View
         accessibilityLiveRegion="polite"
         style={[
@@ -59,6 +63,17 @@ export default function CelebrationToast({
         ]}
       >
         <Text style={styles.title}>{celebration.title}</Text>
+        {celebration.onUndo && (
+          <Pressable
+            onPress={celebration.onUndo}
+            hitSlop={12}
+            style={({ pressed }) => pressed && styles.pressed}
+            accessibilityRole="button"
+            accessibilityLabel="Undo"
+          >
+            <Text style={styles.undo}>Undo</Text>
+          </Pressable>
+        )}
       </Animated.View>
     </View>
   );
@@ -70,9 +85,10 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     alignItems: "center",
-    pointerEvents: "none",
   },
   toast: {
+    flexDirection: "row",
+    gap: 14,
     backgroundColor: colors.surface,
     borderRadius: 18,
     borderWidth: 1,
@@ -85,6 +101,14 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
     elevation: 4,
+  },
+  pressed: {
+    opacity: 0.6,
+  },
+  undo: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: colors.accent,
   },
   title: {
     fontSize: 15,

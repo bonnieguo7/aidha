@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 import {
   ActivityIndicator,
+  Alert,
   Animated,
   Pressable,
   RefreshControl,
@@ -14,6 +15,7 @@ import {
 } from "react-native";
 import CalendarMonthView, { dateKey } from "./CalendarMonthView";
 import DayView from "./DayView";
+import CompleteCircle from "./CompleteCircle";
 import ExternalEventRow from "./ExternalEventRow";
 import { archivePastEvents } from "../lib/autoArchivePastEvents";
 import { coveredDays, eventsOnDay, withoutDuplicates } from "../lib/externalEvents";
@@ -123,7 +125,7 @@ export default function TaskSectionList({
   initialViewMode,
   initialEventView,
 }: Props) {
-  const { recordCompletion, recordUncompletion } = useAccomplishments();
+  const { recordCompletion, recordUncompletion, undoCount } = useAccomplishments();
   const [viewMode, setViewMode] = useState<TaskType>(initialViewMode ?? "task");
   const [eventView, setEventView] = useState<EventView>(initialEventView ?? "list");
 
@@ -269,6 +271,12 @@ export default function TaskSectionList({
     }, [completed])
   );
 
+  // An Undo brought a task back.
+  useEffect(() => {
+    if (undoCount > 0) loadTasks();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [undoCount]);
+
   async function handleRefresh() {
     setIsRefreshing(true);
     upcomingCalendar.refresh();
@@ -281,7 +289,8 @@ export default function TaskSectionList({
     setAllTasks((prev) => prev.filter((t) => t.id !== id));
   }
 
-  async function handleToggleComplete(item: TaskRow) {
+  // Resolves to false if it couldn't be saved.
+  async function handleToggleComplete(item: TaskRow): Promise<boolean> {
     // Restoring from the Archive tab: nothing to cancel or generate.
     if (completed) {
       const { error: updateError } = await supabase
@@ -289,13 +298,13 @@ export default function TaskSectionList({
         .update({ is_completed: false, completed_at: null })
         .eq("id", item.id);
       if (updateError) {
-        setError(updateError.message);
-        return;
+        Alert.alert("Couldn't restore it", updateError.message);
+        return false;
       }
       configureRemovalAnimation();
       removeTask(item.id);
       recordUncompletion(item);
-      return;
+      return true;
     }
 
     // Completing also cancels the task's reminders (a completed task shouldn't
@@ -303,16 +312,17 @@ export default function TaskSectionList({
     // its next occurrence.
     const { next, error: completeError, completed: didComplete } = await completeTask(item);
     if (completeError) {
-      setError(completeError);
-      return;
+      Alert.alert("Couldn't mark it done", completeError);
+      return false;
     }
-    if (didComplete) recordCompletion(item);
+    if (didComplete) recordCompletion(item, next);
     configureRemovalAnimation();
     removeTask(item.id);
     if (next) {
       setAllTasks((prev) => [...prev, next]);
       if (next.type === "event") setAllEvents((prev) => [...prev, next]);
     }
+    return true;
   }
 
   async function handleDelete(item: TaskRow) {
@@ -516,10 +526,10 @@ function TaskListRow({
   viewMode: TaskType;
   completed: boolean;
   onSelect: () => void;
-  onToggleComplete: () => void;
+  onToggleComplete: () => Promise<boolean>;
   onDelete: () => void;
 }) {
-  const { animatedStyle, playComplete } = useCompleteAnimation();
+  const { animatedStyle, playComplete, isCompleting } = useCompleteAnimation();
 
   const metaText =
     viewMode === "task"
@@ -539,19 +549,25 @@ function TaskListRow({
   return (
     <Animated.View style={[styles.row, animatedStyle]}>
       {showCheckbox && (
-        <Pressable
-          onPress={() => playComplete(onToggleComplete)}
-          style={({ pressed }) => [styles.checkboxButton, pressed && styles.rowPressed]}
-          hitSlop={8}
-        >
-          <Ionicons
-            name={completed ? "checkbox" : "square-outline"}
-            size={22}
-            color={completed ? colors.success : colors.textMuted}
+        <View style={styles.checkboxButton}>
+          <CompleteCircle
+            title={item.title}
+            done={completed !== isCompleting}
+            onPress={() => playComplete(onToggleComplete)}
           />
-        </Pressable>
+        </View>
       )}
-      <Pressable style={({ pressed }) => [styles.rowContent, pressed && styles.rowPressed]} onPress={onSelect}>
+      {/* Deleting lives on the details screen; pressing and holding is the shortcut. */}
+      <Pressable
+        style={({ pressed }) => [styles.rowContent, pressed && styles.rowPressed]}
+        onPress={onSelect}
+        onLongPress={onDelete}
+        accessibilityRole="button"
+        accessibilityActions={[{ name: "delete", label: "Delete" }]}
+        onAccessibilityAction={(event) => {
+          if (event.nativeEvent.actionName === "delete") onDelete();
+        }}
+      >
         <View style={styles.rowMain}>
           <Text style={[styles.rowTitle, completed && styles.rowTitleCompleted]}>{item.title}</Text>
           {viewMode === "event" && item.datetime && (
@@ -570,13 +586,6 @@ function TaskListRow({
         </View>
         {metaText && <Text style={styles.metaText}>{metaText}</Text>}
         <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-      </Pressable>
-      <Pressable
-        onPress={onDelete}
-        style={({ pressed }) => [styles.deleteIconButton, pressed && styles.rowPressed]}
-        hitSlop={8}
-      >
-        <Ionicons name="trash-outline" size={18} color={colors.danger} />
       </Pressable>
     </Animated.View>
   );
@@ -732,9 +741,8 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   checkboxButton: {
-    paddingLeft: 12,
-    paddingRight: 4,
-    paddingVertical: 12,
+    paddingLeft: 10,
+    paddingVertical: 8,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -745,12 +753,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 12,
     gap: 8,
-  },
-  deleteIconButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    alignItems: "center",
-    justifyContent: "center",
   },
   rowPressed: {
     opacity: 0.6,

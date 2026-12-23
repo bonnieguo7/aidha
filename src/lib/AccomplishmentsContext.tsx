@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { View } from "react-native";
+import { Alert, View } from "react-native";
 import CelebrationToast, { type Celebration } from "../components/CelebrationToast";
 import { completionMessage, countToday } from "./accomplishments";
+import { undoCompleteTask } from "./completeTask";
 import { streakLabel, type HabitProgress } from "./habits";
 import { useAuth } from "./AuthContext";
 import { fetchCompletionTimes } from "./fetchAccomplishments";
@@ -13,8 +14,11 @@ interface AccomplishmentsValue {
   // Re-reads today's count (e.g. when Today regains focus).
   refresh: () => Promise<void>;
   // Call right after a task is actually completed (see CompleteTaskResult.completed):
-  // shows the "N done today" toast.
-  recordCompletion: (task: TaskRow) => void;
+  // shows the "N done today" toast. Pass the next occurrence it created (null if
+  // none) to offer Undo on the toast.
+  recordCompletion: (task: TaskRow, next?: TaskRow | null) => void;
+  // Goes up after each Undo, so a list on screen knows to reload.
+  undoCount: number;
   // Call after a task is restored from the Archive.
   recordUncompletion: (task: TaskRow) => void;
   // Call right after a habit check-in is saved, with the habit's progress
@@ -40,6 +44,7 @@ export function AccomplishmentsProvider({ children }: { children: ReactNode }) {
   // user changes rather than whenever the session object is recreated.
   const userId = useAuth().session?.user.id ?? null;
   const [celebration, setCelebration] = useState<Celebration | null>(null);
+  const [undoCount, setUndoCount] = useState(0);
   // Null until loaded. A ref, not state - nothing renders it directly.
   const todayCount = useRef<number | null>(null);
   // The day `todayCount` belongs to, so a count from yesterday isn't carried
@@ -75,20 +80,33 @@ export function AccomplishmentsProvider({ children }: { children: ReactNode }) {
     return todayCount.current;
   }, []);
 
-  const celebrate = useCallback((title: string) => {
+  const celebrate = useCallback((title: string, onUndo?: () => void) => {
     celebrationId.current += 1;
-    setCelebration({ id: celebrationId.current, title });
+    setCelebration({ id: celebrationId.current, title, onUndo });
   }, []);
 
+  const undo = useCallback(
+    async (task: TaskRow, next: TaskRow | null) => {
+      setCelebration(null);
+      const error = await undoCompleteTask(task, next);
+      if (error) Alert.alert("Couldn't undo", error);
+      completionGeneration.current += 1;
+      refresh();
+      refreshHabitReminders();
+      setUndoCount((n) => n + 1);
+    },
+    [refresh]
+  );
+
   const recordCompletion = useCallback(
-    (task: TaskRow) => {
+    (task: TaskRow, next?: TaskRow | null) => {
       // Only tasks count - an event can't be "done" in a way the app can verify.
       // Whatever was completed, upcoming check-ins should stop counting it.
       refreshHabitReminders();
       if (task.type !== "task") return;
-      celebrate(completionMessage(countOne()));
+      celebrate(completionMessage(countOne()), next === undefined ? undefined : () => undo(task, next));
     },
-    [countOne, celebrate]
+    [countOne, celebrate, undo]
   );
 
   const recordCheckin = useCallback(
@@ -118,7 +136,7 @@ export function AccomplishmentsProvider({ children }: { children: ReactNode }) {
 
   return (
     <AccomplishmentsContext.Provider
-      value={{ refresh, recordCompletion, recordUncompletion, recordCheckin, recordCheckinRemoved }}
+      value={{ refresh, undoCount, recordCompletion, recordUncompletion, recordCheckin, recordCheckinRemoved }}
     >
       <View style={{ flex: 1 }}>
         {children}

@@ -1,7 +1,7 @@
 import { getCurrentUserLocation } from "./locationPermission";
 import { cancelNotification } from "./notifications";
 import { computeNextOccurrence } from "./recurrence";
-import { updateDepartureForTask } from "./scheduleDeparture";
+import { refreshLeavingNotification, updateDepartureForTask } from "./scheduleDeparture";
 import { supabase } from "./supabase";
 import { syncDueNotification } from "./syncDueNotification";
 import type { TaskRow } from "../types/task";
@@ -79,9 +79,6 @@ export interface CompleteTaskResult {
 // (or a second tap) completed it first, zero rows change and no duplicate
 // "next" instance gets created.
 export async function completeTask(task: TaskRow): Promise<CompleteTaskResult> {
-  await cancelNotification(task.leaving_notification_id);
-  await cancelNotification(task.datetime_notification_id);
-
   const { data, error } = await supabase
     .from("tasks")
     .update({
@@ -97,5 +94,47 @@ export async function completeTask(task: TaskRow): Promise<CompleteTaskResult> {
   if (error) return { next: null, error: error.message, completed: false };
   if (!data || data.length === 0) return { next: null, error: null, completed: false };
 
+  // Only once it's saved, so a failed save doesn't leave an open task with no reminders.
+  await cancelNotification(task.leaving_notification_id);
+  await cancelNotification(task.datetime_notification_id);
+
   return { next: await createNextOccurrence(task), error: null, completed: true };
+}
+
+// Reverses completeTask: reopens the task, removes the next occurrence it
+// created, and puts its reminders back. Returns an error message, or null.
+export async function undoCompleteTask(task: TaskRow, next: TaskRow | null): Promise<string | null> {
+  const { data, error } = await supabase
+    .from("tasks")
+    .update({ is_completed: false, completed_at: null })
+    .eq("id", task.id)
+    .select()
+    .single();
+  if (error || !data) return error?.message ?? "Please try again.";
+
+  // After reopening, so a failure between the two shows a repeating task twice
+  // rather than ending it. Left alone if it has itself been completed.
+  let nextError: string | null = null;
+  if (next) {
+    const { data: removed, error: deleteError } = await supabase
+      .from("tasks")
+      .delete()
+      .eq("id", next.id)
+      .eq("is_completed", false)
+      .select();
+    if (deleteError) nextError = `"${task.title}" is back, but its next repeat couldn't be removed.`;
+    // Its reminders may have been rescheduled since, so use the deleted row's.
+    for (const row of (removed ?? []) as TaskRow[]) {
+      await cancelNotification(row.leaving_notification_id);
+      await cancelNotification(row.datetime_notification_id);
+    }
+  }
+
+  // Best-effort: the task itself is already back.
+  try {
+    await refreshLeavingNotification(await syncDueNotification(data as TaskRow));
+  } catch (err) {
+    console.error("undoCompleteTask: reminders not restored", err);
+  }
+  return nextError;
 }

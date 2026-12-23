@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import {
@@ -14,7 +14,9 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import CompleteCircle from "../components/CompleteCircle";
 import DayView from "../components/DayView";
+import SnoozeSheet from "../components/SnoozeSheet";
 import TodayCalendarSection from "../components/TodayCalendarSection";
 import TodayHabitsSection from "../components/TodayHabitsSection";
 import { useAccomplishments } from "../lib/AccomplishmentsContext";
@@ -30,7 +32,8 @@ import { effectivePriority } from "../lib/priority";
 import { groupFlexibleByPriority } from "../lib/priorityTiers";
 import { refreshUpcomingDepartures } from "../lib/refreshUpcomingDepartures";
 import { updateDepartureForTask } from "../lib/scheduleDeparture";
-import { snoozeTask, type SnoozeOption } from "../lib/snoozeTask";
+import { openInMaps } from "../lib/maps";
+import { snoozeTask } from "../lib/snoozeTask";
 import { supabase } from "../lib/supabase";
 import { configureRemovalAnimation, useCompleteAnimation } from "../lib/useCompleteAnimation";
 import { colors } from "../lib/theme";
@@ -171,42 +174,31 @@ function priorityAccent(priority: Priority | null): { text: string; soft: string
   return { text: colors.textSecondary, soft: colors.surfaceAlt };
 }
 
-function rowIcon(kind: SectionKind, task: TaskRow): keyof typeof Ionicons.glyphMap {
-  if (kind === "overdue") return task.recurring_frequency ? "repeat-outline" : "checkmark-outline";
-  if (kind === "laterToday") return "alarm-outline";
-  if (kind === "flexible") return task.recurring_frequency ? "repeat-outline" : "checkmark-outline";
-  return "flag-outline";
-}
-
+// When it's due comes first: the button on the right is for acting, not reading.
 function rowSubtitle(kind: SectionKind, task: TaskRow): string {
-  if (task.recurring_frequency) {
-    const detail = task.recurring_detail ? `, ${task.recurring_detail}` : "";
-    return kind === "laterToday"
-      ? `${capitalize(task.recurring_frequency)} at ${formatTime(task.datetime)}`
-      : `${capitalize(task.recurring_frequency)}${detail}`;
+  const repeats = task.recurring_frequency ? capitalize(task.recurring_frequency) : null;
+  const join = (...parts: (string | null)[]) => parts.filter(Boolean).join(" · ");
+  if (kind === "overdue" && task.datetime) {
+    return join(`Was due ${formatShortDate(task.datetime)}, ${formatTime(task.datetime)}`, repeats);
   }
-  if (kind === "overdue" && task.datetime) return `Was due ${formatShortDate(task.datetime)}`;
+  if (kind === "laterToday") return join(formatTime(task.datetime), task.location_raw_text, repeats);
+  if (repeats) return join(repeats, task.recurring_detail);
   if (kind === "priority") return "High priority · no time set";
   // A flexible task can still carry a computed nudge date (e.g. "book a bus"
   // 2 days ahead of the trip) - say so rather than claiming there's none.
-  if (kind === "flexible") return task.datetime ? `Reminder ${formatShortDate(task.datetime)}` : "Set a reminder?";
+  if (kind === "flexible" && task.datetime) return `Reminder ${formatShortDate(task.datetime)}`;
   return "";
 }
 
-function rowPillText(kind: SectionKind, task: TaskRow): string | null {
-  if (task.recurring_frequency) return capitalize(task.recurring_frequency);
-  if (kind === "overdue" && task.datetime) return formatTime(task.datetime);
-  if (kind === "laterToday" && task.datetime) return formatTime(task.datetime);
-  return null;
-}
-
 export default function TodayScreen({ navigation }: Props) {
-  const { recordCompletion, refresh: refreshAccomplishments } = useAccomplishments();
+  const { recordCompletion, undoCount, refresh: refreshAccomplishments } = useAccomplishments();
   const habits = useHabits();
   const [allTasks, setAllTasks] = useState<TaskRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The task whose snooze menu is open.
+  const [snoozing, setSnoozing] = useState<TaskRow | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   // "list" is the grouped to-do view; "day" is a 24-hour calendar grid.
   const [viewMode, setViewMode] = useState<"list" | "day">("list");
@@ -249,6 +241,12 @@ export default function TodayScreen({ navigation }: Props) {
     }, [])
   );
 
+  // An Undo brought a task back.
+  useEffect(() => {
+    if (undoCount > 0) loadTasks();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [undoCount]);
+
   // Pull-to-refresh is an explicit "where am I right now" signal from the
   // user, unlike the automatic recheck inside refreshUpcomingDepartures
   // (which only recomputes a departure once the event is within
@@ -276,34 +274,27 @@ export default function TodayScreen({ navigation }: Props) {
     setIsRefreshing(false);
   }
 
-  async function handleComplete(item: TaskRow) {
+  // Resolves to false if it couldn't be saved.
+  async function handleComplete(item: TaskRow): Promise<boolean> {
     setBusyId(item.id);
     const { next, error: completeError, completed } = await completeTask(item);
     setBusyId(null);
 
     if (completeError) {
-      setError(completeError);
-      return;
+      Alert.alert("Couldn't mark it done", completeError);
+      return false;
     }
-    if (completed) recordCompletion(item);
+    if (completed) recordCompletion(item, next);
     configureRemovalAnimation();
     setAllTasks((prev) => [...prev.filter((t) => t.id !== item.id), ...(next ? [next] : [])]);
+    return true;
   }
 
-  async function applySnooze(item: TaskRow, option: SnoozeOption) {
-    setBusyId(item.id);
-    await snoozeTask(item, option);
-    await loadTasks();
-    setBusyId(null);
-  }
-
-  function handleSnoozePress(item: TaskRow) {
-    Alert.alert(item.title, "Snooze until…", [
-      { text: "1 hour", onPress: () => applySnooze(item, "1h") },
-      { text: "Tomorrow", onPress: () => applySnooze(item, "tomorrow") },
-      { text: "Next week", onPress: () => applySnooze(item, "next_week") },
-      { text: "Cancel", style: "cancel" },
-    ]);
+  // Resolves to an error message for the snooze sheet to show, or null.
+  async function applySnooze(item: TaskRow, until: Date): Promise<string | null> {
+    const { error: snoozeError } = await snoozeTask(item, until);
+    if (!snoozeError) await loadTasks();
+    return snoozeError;
   }
 
   // Profile is its own tab, outside this stack - same cross-navigator call as
@@ -446,7 +437,7 @@ export default function TodayScreen({ navigation }: Props) {
                   busy={busyId === groups.hero.id}
                   onOpen={() => openTask(groups.hero!)}
                   onComplete={() => handleComplete(groups.hero!)}
-                  onSnooze={() => handleSnoozePress(groups.hero!)}
+                  onSnooze={() => setSnoozing(groups.hero!)}
                 />
               )}
 
@@ -461,7 +452,7 @@ export default function TodayScreen({ navigation }: Props) {
                       isLast={index === groups.overdueList.length - 1}
                       onOpen={() => openTask(item)}
                       onComplete={() => handleComplete(item)}
-                      onSnooze={() => handleSnoozePress(item)}
+                      onSnooze={() => setSnoozing(item)}
                     />
                   ))}
                 </Section>
@@ -478,7 +469,7 @@ export default function TodayScreen({ navigation }: Props) {
                       isLast={index === groups.laterTodayList.length - 1}
                       onOpen={() => openTask(item)}
                       onComplete={() => handleComplete(item)}
-                      onSnooze={() => handleSnoozePress(item)}
+                      onSnooze={() => setSnoozing(item)}
                     />
                   ))}
                 </Section>
@@ -495,7 +486,7 @@ export default function TodayScreen({ navigation }: Props) {
                       isLast={index === groups.noDateHighPriorityList.length - 1}
                       onOpen={() => openTask(item)}
                       onComplete={() => handleComplete(item)}
-                      onSnooze={() => handleSnoozePress(item)}
+                      onSnooze={() => setSnoozing(item)}
                     />
                   ))}
                 </Section>
@@ -535,7 +526,7 @@ export default function TodayScreen({ navigation }: Props) {
                             isLast={index === tier.items.length - 1}
                             onOpen={() => openTask(item)}
                             onComplete={() => handleComplete(item)}
-                            onSnooze={() => handleSnoozePress(item)}
+                            onSnooze={() => setSnoozing(item)}
                           />
                         ))}
                       </View>
@@ -546,6 +537,15 @@ export default function TodayScreen({ navigation }: Props) {
             </>
           )}
         </ScrollView>
+      )}
+
+      {snoozing && (
+        <SnoozeSheet
+          key={snoozing.id}
+          task={snoozing}
+          onSnooze={(until) => applySnooze(snoozing, until)}
+          onClose={() => setSnoozing(null)}
+        />
       )}
     </SafeAreaView>
   );
@@ -565,7 +565,7 @@ function HeroCard({
   now: Date;
   busy: boolean;
   onOpen: () => void;
-  onComplete: () => void;
+  onComplete: () => Promise<boolean>;
   onSnooze: () => void;
 }) {
   const pill =
@@ -587,7 +587,25 @@ function HeroCard({
           ? { icon: "alert-circle-outline" as const, text: `Was due ${formatShortDate(task.datetime!)}`, suffix: "" }
           : { icon: "flag-outline" as const, text: "High priority", suffix: " · no time set" };
 
-  const { animatedStyle, playComplete } = useCompleteAnimation();
+  const { animatedStyle, playComplete, isCompleting } = useCompleteAnimation();
+
+  const pillContent = (
+    <>
+      <View style={styles.heroPillRow}>
+        <Ionicons name={pill.icon} size={14} color={colors.accent} />
+        <Text style={styles.heroPillText}>
+          {pill.text}
+          <Text style={styles.heroPillSuffix}>{pill.suffix}</Text>
+        </Text>
+      </View>
+      {reason === "leaving" && task.departure_origin_label && (
+        <Text style={styles.heroPillOrigin}>From {task.departure_origin_label}</Text>
+      )}
+      {reason === "leaving" && task.travel_directions_summary && (
+        <Text style={styles.heroPillOrigin}>{task.travel_directions_summary}</Text>
+      )}
+    </>
+  );
 
   return (
     <Animated.View style={[styles.heroCard, animatedStyle]}>
@@ -596,25 +614,9 @@ function HeroCard({
           <Ionicons name="sparkles-outline" size={13} color={colors.onSurfaceInverse} />
           <Text style={styles.heroBarText}>NEXT UP</Text>
         </View>
-        {/* Events archive themselves once their time passes (see loadTasks) - */}
-        {/* only a task gets a manual complete tap here. */}
-        {task.type === "task" && (
-          <Pressable
-            onPress={() => playComplete(onComplete)}
-            disabled={busy}
-            hitSlop={8}
-            style={styles.heroCheck}
-          >
-            {busy ? (
-              <ActivityIndicator size="small" color={colors.onSurfaceInverse} />
-            ) : (
-              <Ionicons name="checkmark" size={14} color={colors.onSurfaceInverse} />
-            )}
-          </Pressable>
-        )}
       </View>
 
-      <Pressable onPress={onOpen} style={styles.heroBody}>
+      <Pressable onPress={onOpen} style={styles.heroBody} accessibilityRole="button">
         <Text style={styles.heroTitle}>{task.title}</Text>
 
         {task.location_raw_text && (
@@ -639,21 +641,55 @@ function HeroCard({
           </View>
         )}
 
-        <Pressable onPress={onSnooze} style={styles.heroPill}>
-          <View style={styles.heroPillRow}>
-            <Ionicons name={pill.icon} size={14} color={colors.accent} />
-            <Text style={styles.heroPillText}>
-              {pill.text}
-              <Text style={styles.heroPillSuffix}>{pill.suffix}</Text>
-            </Text>
+        {task.location_raw_text ? (
+          <Pressable
+            onPress={() => openInMaps(task.resolved_address ?? task.location_raw_text!)}
+            style={({ pressed }) => [styles.heroPill, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityHint="Opens the place in Maps"
+          >
+            {pillContent}
+            <View style={styles.heroMaps}>
+              <Ionicons name="navigate-outline" size={14} color={colors.accent} />
+              <Text style={styles.heroMapsText}>Open in Maps</Text>
+            </View>
+          </Pressable>
+        ) : (
+          <View style={styles.heroPill}>{pillContent}</View>
+        )}
+
+        {/* Only tasks: an event is a fixed appointment, and archives itself once
+            its time passes (see loadTasks). */}
+        {task.type === "task" && (
+          <View style={styles.heroActions}>
+            <Pressable
+              onPress={() => playComplete(onComplete)}
+              disabled={busy || isCompleting}
+              style={({ pressed }) => [styles.heroButton, styles.heroButtonPrimary, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel={`Mark ${task.title} done`}
+            >
+              {busy ? (
+                <ActivityIndicator size="small" color={colors.onSurfaceInverse} />
+              ) : (
+                <>
+                  <Ionicons name="checkmark" size={16} color={colors.onSurfaceInverse} />
+                  <Text style={[styles.heroButtonText, styles.heroButtonTextPrimary]}>Done</Text>
+                </>
+              )}
+            </Pressable>
+            <Pressable
+              onPress={onSnooze}
+              disabled={busy || isCompleting}
+              style={({ pressed }) => [styles.heroButton, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel={`Snooze ${task.title}`}
+            >
+              <Ionicons name="alarm-outline" size={16} color={colors.accent} />
+              <Text style={styles.heroButtonText}>Snooze</Text>
+            </Pressable>
           </View>
-          {reason === "leaving" && task.departure_origin_label && (
-            <Text style={styles.heroPillOrigin}>From {task.departure_origin_label}</Text>
-          )}
-          {reason === "leaving" && task.travel_directions_summary && (
-            <Text style={styles.heroPillOrigin}>{task.travel_directions_summary}</Text>
-          )}
-        </Pressable>
+        )}
       </Pressable>
     </Animated.View>
   );
@@ -686,50 +722,51 @@ function TaskRowItem({
   busy: boolean;
   isLast: boolean;
   onOpen: () => void;
-  onComplete: () => void;
+  onComplete: () => Promise<boolean>;
   onSnooze: () => void;
 }) {
   // "flexible" rows are colored by priority (checkmark + title); every other
   // section keeps its own fixed section color, as before.
   const accent = kind === "flexible" ? priorityAccent(effectivePriority(task)) : sectionAccent(kind);
   const subtitle = rowSubtitle(kind, task);
-  const pillText = rowPillText(kind, task);
-  const { animatedStyle, playComplete } = useCompleteAnimation();
-
-  // Events archive themselves once their time passes (see loadTasks) - the
-  // avatar stays as a plain icon for them instead of a complete-tap target.
-  const avatarIcon = busy ? (
-    <ActivityIndicator size="small" color={accent.text} />
-  ) : (
-    <Ionicons name={rowIcon(kind, task)} size={16} color={accent.text} />
-  );
+  const { animatedStyle, playComplete, isCompleting } = useCompleteAnimation();
 
   return (
     <Animated.View style={[styles.row, !isLast && styles.rowDivider, animatedStyle]}>
+      {/* Events archive themselves once their time passes (see loadTasks), so
+          they get a plain icon instead of something to tick. */}
       {task.type === "task" ? (
-        <Pressable
+        <CompleteCircle
+          title={task.title}
+          done={isCompleting}
+          busy={busy}
           onPress={() => playComplete(onComplete)}
-          disabled={busy}
-          style={[styles.rowAvatar, { backgroundColor: accent.soft }]}
-        >
-          {avatarIcon}
-        </Pressable>
+        />
       ) : (
-        <View style={[styles.rowAvatar, { backgroundColor: accent.soft }]}>{avatarIcon}</View>
+        <View style={[styles.rowAvatar, { backgroundColor: accent.soft }]}>
+          <Ionicons name="calendar-outline" size={16} color={accent.text} />
+        </View>
       )}
-      <Pressable style={styles.rowMain} onPress={onOpen}>
-        <Text style={[styles.rowTitle, kind === "flexible" && { color: accent.text }]} numberOfLines={1}>
+      <Pressable style={styles.rowMain} onPress={onOpen} accessibilityRole="button">
+        <Text style={[styles.rowTitle, kind === "flexible" && { color: accent.text }]} numberOfLines={2}>
           {task.title}
         </Text>
         {subtitle.length > 0 && (
-          <Text style={styles.rowSubtitle} numberOfLines={1}>
+          <Text style={styles.rowSubtitle} numberOfLines={2}>
             {subtitle}
           </Text>
         )}
       </Pressable>
-      {pillText && (
-        <Pressable onPress={onSnooze} style={[styles.rowPill, { backgroundColor: accent.soft }]}>
-          <Text style={[styles.rowPillText, { color: accent.text }]}>{pillText}</Text>
+      {task.type === "task" && (kind === "overdue" || kind === "laterToday") && (
+        <Pressable
+          onPress={onSnooze}
+          disabled={busy || isCompleting}
+          hitSlop={8}
+          style={({ pressed }) => [styles.rowPill, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={`Snooze ${task.title}`}
+        >
+          <Text style={styles.rowPillText}>Snooze</Text>
         </Pressable>
       )}
     </Animated.View>
@@ -868,14 +905,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     letterSpacing: 0.6,
   },
-  heroCheck: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: "rgba(255,255,255,0.22)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
   heroBody: {
     backgroundColor: colors.accentSoft,
     padding: 16,
@@ -923,6 +952,46 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginTop: 4,
     marginLeft: 22,
+  },
+  heroMaps: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 8,
+  },
+  heroMapsText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: colors.accent,
+  },
+  heroActions: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 12,
+  },
+  heroButton: {
+    flex: 1,
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: colors.surface,
+    borderRadius: 22,
+  },
+  heroButtonPrimary: {
+    backgroundColor: colors.accent,
+  },
+  heroButtonText: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: colors.accent,
+  },
+  heroButtonTextPrimary: {
+    color: colors.onSurfaceInverse,
+  },
+  pressed: {
+    opacity: 0.6,
   },
   section: {
     marginBottom: 20,
@@ -996,11 +1065,15 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   rowPill: {
+    backgroundColor: colors.surfaceAlt,
+    borderWidth: 1,
+    borderColor: colors.border,
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
   rowPillText: {
+    color: colors.accent,
     fontSize: 12,
     fontWeight: "700",
   },

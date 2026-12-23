@@ -5,7 +5,7 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AccomplishmentsProvider } from "./src/lib/AccomplishmentsContext";
 import { AuthProvider, useAuth } from "./src/lib/AuthContext";
@@ -46,7 +46,6 @@ const TAB_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
 };
 
 const screenOptions = {
-  headerRight: () => <SignOutButton />,
   headerStyle: { backgroundColor: colors.surface },
   headerTintColor: colors.textPrimary,
 };
@@ -81,8 +80,7 @@ function TaskListStackNavigator() {
   return (
     <TaskListStack.Navigator screenOptions={screenOptions}>
       {/* TaskListScreen sets its own dynamic title/header (Tasks <-> Archive
-          toggle), so it manages its own headerRight instead of inheriting
-          screenOptions.headerRight - see its useLayoutEffect. */}
+          toggle) - see its useLayoutEffect. */}
       <TaskListStack.Screen name="TaskList" component={TaskListScreen} options={{ title: "Tasks" }} />
       <TaskListStack.Screen name="EditTask" component={EditTaskScreen} />
     </TaskListStack.Navigator>
@@ -116,15 +114,6 @@ function ProfileStackNavigator() {
       <ProfileStack.Screen name="EditTask" component={EditTaskScreen} />
       <ProfileStack.Screen name="HabitDetail" component={HabitDetailScreen} />
     </ProfileStack.Navigator>
-  );
-}
-
-function SignOutButton() {
-  const { signOut } = useAuth();
-  return (
-    <Pressable onPress={signOut} hitSlop={8}>
-      <Text style={styles.signOut}>Sign out</Text>
-    </Pressable>
   );
 }
 
@@ -183,11 +172,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: colors.background,
-  },
-  signOut: {
-    color: colors.accent,
-    fontSize: 14,
-    fontWeight: "600",
-    marginRight: 12,
   },
 });

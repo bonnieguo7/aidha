@@ -48,12 +48,11 @@ export default function HabitRowItem({
       >
         {busy ? (
           <ActivityIndicator size="small" color={colors.success} />
+        ) : progress.met ? (
+          <Ionicons name="checkmark" size={18} color={colors.onSurfaceInverse} />
         ) : (
-          <Ionicons
-            name={progress.met ? "checkmark" : "add"}
-            size={18}
-            color={progress.met ? colors.onSurfaceInverse : colors.success}
-          />
+          // An empty circle to tick, or a plus when each tap adds one of several.
+          progress.target > 1 && <Ionicons name="add" size={18} color={colors.success} />
         )}
       </Pressable>
       <Pressable style={({ pressed }) => [styles.body, pressed && styles.pressed]} onPress={onPress}>
