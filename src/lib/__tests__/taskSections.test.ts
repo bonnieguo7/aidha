@@ -1,5 +1,5 @@
 import type { TaskRow } from "../../types/task";
-import { groupDoneTasks, groupOpenTasks } from "../taskSections";
+import { groupOpenTasks } from "../taskSections";
 
 const now = new Date(2026, 11, 22, 12, 0);
 const at = (day: number, hour: number) => new Date(2026, 11, day, hour).toISOString();
@@ -43,8 +43,7 @@ it("never calls a flexible task, or one still going, overdue", () => {
   ]);
 });
 
-it("lists archived tasks with the latest first", () => {
-  const done = [task("older", { completed_at: at(1, 9) }), task("newer", { completed_at: at(20, 9) })];
-  expect(titles(groupDoneTasks(done))).toEqual([["Completed", ["newer", "older"]]]);
-  expect(groupDoneTasks([])).toEqual([]);
+it("doesn't let a priority left on an event move it above tasks", () => {
+  const sections = groupOpenTasks([task("an event", { type: "event", priority: "high" }), task("task", { priority: "normal" })], now);
+  expect(titles(sections)).toEqual([["Anytime", ["task", "an event"]]]);
 });

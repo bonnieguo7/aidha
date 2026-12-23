@@ -16,9 +16,10 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import CompleteCircle from "../components/CompleteCircle";
 import LeftButton from "../components/LeftButton";
+import EventIcon from "../components/EventIcon";
 import SnoozeSheet from "../components/SnoozeSheet";
 import TodayCalendarSection from "../components/TodayCalendarSection";
-import TodayHabitsSection from "../components/TodayHabitsSection";
+import HabitSummaryCard from "../components/HabitSummaryCard";
 import { useAccomplishments } from "../lib/AccomplishmentsContext";
 import { archivePastEvents } from "../lib/autoArchivePastEvents";
 import { eventsOnDay, linkKey, withoutDuplicates } from "../lib/externalEvents";
@@ -39,7 +40,6 @@ import { supabase } from "../lib/supabase";
 import { configureRemovalAnimation, useCompleteAnimation } from "../lib/useCompleteAnimation";
 import { colors, radius, type } from "../lib/theme";
 import type { TasksStackParamList } from "../navigation/types";
-import type { HabitRow } from "../types/habit";
 import type { TaskRow } from "../types/task";
 
 type Props = NativeStackScreenProps<TasksStackParamList, "TodayList">;
@@ -206,24 +206,15 @@ export default function TodayScreen({ navigation }: Props) {
     return snoozeError;
   }
 
-  // Profile is its own tab, outside this stack - same cross-navigator call as
-  // goToCalendar below.
+  // Profile is its own tab, outside this stack, which this screen's types don't
+  // cover.
   function openProfile() {
     (navigation.getParent() as any)?.navigate("Profile");
   }
 
-  async function handleHabitCheckIn(habit: HabitRow) {
-    const checkInError = await habits.checkIn(habit);
-    if (checkInError) Alert.alert("Couldn't check in", checkInError);
-  }
-
-  async function handleHabitUncheck(habit: HabitRow) {
-    const uncheckError = await habits.uncheck(habit);
-    if (uncheckError) Alert.alert("Couldn't uncheck it", uncheckError);
-  }
-
-  function openHabit(habit: HabitRow) {
-    navigation.navigate("HabitDetail", { habit });
+  // Its own tab too: checking in and each habit's details are there.
+  function openHabits() {
+    (navigation.getParent() as any)?.navigate("Habits", { screen: "HabitsHome" });
   }
 
   function openTask(item: TaskRow) {
@@ -231,15 +222,7 @@ export default function TodayScreen({ navigation }: Props) {
   }
 
   function goToCalendar() {
-    // The parent tab navigator doesn't know about "Tasks"'s nested stack
-    // screens from here, so this cross-navigator call falls outside what its
-    // types can express - same reasoning as goToCapture below, just with the
-    // extra nested {screen, params} shape needed to land on a specific screen
-    // inside that tab's stack rather than just the tab itself.
-    (navigation.getParent() as any)?.navigate("Tasks", {
-      screen: "TaskList",
-      params: { initialViewMode: "event", initialEventView: "day" },
-    });
+    navigation.navigate("DaySchedule", { date: new Date().toISOString() });
   }
 
   function goToNewTask() {
@@ -255,15 +238,7 @@ export default function TodayScreen({ navigation }: Props) {
     groups.noDateHighPriorityList.length > 0 ||
     groups.flexibleList.length > 0;
 
-  const habitsSection = (
-    <TodayHabitsSection
-      statuses={habits.statuses}
-      busyIds={habits.busyIds}
-      onCheckIn={handleHabitCheckIn}
-      onUncheck={handleHabitUncheck}
-      onOpen={openHabit}
-    />
-  );
+  const habitsSection = <HabitSummaryCard statuses={habits.statuses} onPress={openHabits} />;
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
@@ -295,7 +270,7 @@ export default function TodayScreen({ navigation }: Props) {
             onPress={goToCalendar}
             hitSlop={10}
             accessibilityRole="button"
-            accessibilityLabel="Open today in the calendar"
+            accessibilityLabel="Day view, today"
           >
             <Ionicons name="calendar-outline" size={22} color={colors.textSecondary} />
           </Pressable>
@@ -692,9 +667,7 @@ function TaskRowItem({
           onPress={() => playComplete(onComplete)}
         />
       ) : (
-        <View style={styles.rowAvatar}>
-          <Ionicons name="calendar-outline" size={16} color={colors.accent} />
-        </View>
+        <EventIcon title={task.title} />
       )}
       <Pressable style={styles.rowMain} onPress={onOpen} accessibilityRole="button">
         <Text style={styles.rowTitle} numberOfLines={2}>
@@ -983,14 +956,6 @@ const styles = StyleSheet.create({
   },
   priorityTierHeaderHigh: {
     color: colors.accent,
-  },
-  rowAvatar: {
-    backgroundColor: colors.accentSoft,
-    width: 34,
-    height: 34,
-    borderRadius: radius.pill,
-    alignItems: "center",
-    justifyContent: "center",
   },
   rowMain: {
     flex: 1,

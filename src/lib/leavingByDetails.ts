@@ -6,11 +6,15 @@ import type { TaskRow } from "../types/task";
 // they're separate lines so none of them gets cut off the way a single joined
 // line did.
 export function leavingByDetails(
-  task: Pick<TaskRow, "travel_duration_minutes" | "departure_origin_label" | "travel_directions_summary">
+  task: Pick<TaskRow, "travel_duration_minutes" | "departure_origin_label" | "travel_directions_summary" | "travel_mode">
 ): string[] {
   const lines: string[] = [];
   if (task.travel_duration_minutes != null) lines.push(`About ${task.travel_duration_minutes} min away`);
   if (task.departure_origin_label) lines.push(`From ${task.departure_origin_label}`);
   if (task.travel_directions_summary) lines.push(task.travel_directions_summary);
+  // The travel-time function answers with a walk when it finds no transit.
+  if (task.travel_mode === "transit" && task.travel_directions_summary?.endsWith(" walk")) {
+    lines.push("No transit found, so this is the walking time");
+  }
   return lines;
 }

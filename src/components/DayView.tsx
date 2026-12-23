@@ -27,27 +27,24 @@ function dayTitle(date: Date, today: Date): string {
 }
 
 function summarize(tasks: TaskRow[], fromCalendar: number): string {
-  const events = tasks.filter((t) => t.type === "event").length;
-  const timedTasks = tasks.length - events;
+  const own = tasks.filter((t) => t.type === "event").length;
+  const timedTasks = tasks.length - own;
+  const events = own + fromCalendar;
   const parts = [
     events > 0 ? `${events} ${events === 1 ? "event" : "events"}` : null,
     timedTasks > 0 ? `${timedTasks} ${timedTasks === 1 ? "task" : "tasks"}` : null,
-    fromCalendar > 0 ? `${fromCalendar} from calendar` : null,
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(" · ") : "Nothing scheduled";
 }
 
 // A 24-hour grid of one day's timed tasks and events, with arrows to step
-// between days. Starts on `initialDate` (today by default) and reports each day
-// it moves to through onDateChange, so a calendar beside it can follow along.
+// between days. Starts on `initialDate` (today by default).
 export default function DayView({
   onOpenTask,
   initialDate,
-  onDateChange,
 }: {
   onOpenTask: (task: TaskRow) => void;
   initialDate?: Date;
-  onDateChange?: (date: Date) => void;
 }) {
   const [date, setDate] = useState(() => (initialDate ? getDayBounds(initialDate).start : startOfToday()));
   const [tasks, setTasks] = useState<TaskRow[]>([]);
@@ -108,7 +105,6 @@ export default function DayView({
   function goToDay(next: Date) {
     setIsLoaded(false);
     setDate(next);
-    onDateChange?.(next);
   }
 
   function shiftDay(delta: number) {

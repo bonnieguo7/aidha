@@ -80,7 +80,7 @@ export async function updateDepartureForTask(task: TaskRow, userLocation: Coords
   }
 
   const eventTime = new Date(task.datetime);
-  const travelResult = await selectTravelRoute(userLocation, destination, eventTime);
+  const travelResult = await selectTravelRoute(userLocation, destination, eventTime, task.travel_mode);
   if (travelResult === null) {
     await cancelNotification(task.leaving_notification_id);
     return applyPatch(task, {

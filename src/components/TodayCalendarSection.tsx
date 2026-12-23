@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from "react-native";
-import ExternalEventRow from "./ExternalEventRow";
+import { ExternalAgendaRow } from "./AgendaRow";
 import type { ExternalEvent } from "../lib/externalEvents";
 import { colors, radius, type } from "../lib/theme";
 
@@ -13,9 +13,11 @@ export default function TodayCalendarSection({ events, day }: { events: External
         <View style={styles.dot} />
         <Text style={styles.label}>From your calendar</Text>
       </View>
-      {events.map((event) => (
-        <ExternalEventRow key={event.id} event={event} day={day} />
-      ))}
+      <View style={styles.card}>
+        {events.map((event, i) => (
+          <ExternalAgendaRow key={event.id} event={event} day={day} isFirst={i === 0} fullTime />
+        ))}
+      </View>
     </View>
   );
 }
@@ -23,6 +25,11 @@ export default function TodayCalendarSection({ events, day }: { events: External
 const styles = StyleSheet.create({
   section: {
     marginBottom: 20,
+  },
+  card: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.medium,
+    overflow: "hidden",
   },
   headerRow: {
     flexDirection: "row",

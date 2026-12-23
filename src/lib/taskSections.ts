@@ -1,7 +1,8 @@
 import type { TaskRow } from "../types/task";
 import { isInProgress } from "./duration";
+import { DEFAULT_TASK_PRIORITY, effectivePriority } from "./priority";
 
-export type TaskSectionKey = "overdue" | "today" | "upcoming" | "anytime" | "done";
+export type TaskSectionKey = "overdue" | "today" | "upcoming" | "anytime";
 
 export interface TaskSection {
   key: TaskSectionKey;
@@ -12,8 +13,8 @@ export interface TaskSection {
 const PRIORITY_RANK = { high: 0, normal: 1, low: 2 };
 
 const soonestFirst = (a: TaskRow, b: TaskRow) => a.datetime!.localeCompare(b.datetime!);
-const importantFirst = (a: TaskRow, b: TaskRow) =>
-  PRIORITY_RANK[a.priority ?? "low"] - PRIORITY_RANK[b.priority ?? "low"] || a.title.localeCompare(b.title);
+const rank = (t: TaskRow) => PRIORITY_RANK[effectivePriority(t) ?? DEFAULT_TASK_PRIORITY];
+const importantFirst = (a: TaskRow, b: TaskRow) => rank(a) - rank(b) || a.title.localeCompare(b.title);
 
 // Open tasks by when they need doing. A flexible task's date is only a nudge
 // (as on Today), so it's always "Anytime" and never overdue.
@@ -39,11 +40,4 @@ export function groupOpenTasks(tasks: TaskRow[], now: Date): TaskSection[] {
     { key: "anytime", title: "Anytime", data: groups.anytime.sort(importantFirst) },
   ];
   return sections.filter((section) => section.data.length > 0);
-}
-
-// Archived tasks, the most recently finished first.
-export function groupDoneTasks(tasks: TaskRow[]): TaskSection[] {
-  if (tasks.length === 0) return [];
-  const data = [...tasks].sort((a, b) => (b.completed_at ?? "").localeCompare(a.completed_at ?? ""));
-  return [{ key: "done", title: "Completed", data }];
 }

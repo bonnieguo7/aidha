@@ -11,8 +11,10 @@ import { AccomplishmentsProvider } from "./src/lib/AccomplishmentsContext";
 import { AuthProvider, useAuth } from "./src/lib/AuthContext";
 import { colors } from "./src/lib/theme";
 import { useNudgeTaps } from "./src/lib/useNudgeTaps";
+import ArchiveScreen from "./src/screens/ArchiveScreen";
 import AuthScreen from "./src/screens/AuthScreen";
 import CompletedTasksScreen from "./src/screens/CompletedTasksScreen";
+import DayScheduleScreen from "./src/screens/DayScheduleScreen";
 import EditTaskScreen from "./src/screens/EditTaskScreen";
 import HabitDetailScreen from "./src/screens/HabitDetailScreen";
 import HabitsScreen from "./src/screens/HabitsScreen";
@@ -69,11 +71,12 @@ function TodayStackNavigator() {
   return (
     <TodayStack.Navigator screenOptions={screenOptions}>
       {/* TodayScreen renders its own header (avatar, name, calendar and profile buttons), so the
-          native stack header is turned off just for this one screen. */}
-      <TodayStack.Screen name="TodayList" component={TodayScreen} options={{ headerShown: false }} />
+          native stack header is turned off just for this one screen. The title is what the
+          Back button says on the screens it opens. */}
+      <TodayStack.Screen name="TodayList" component={TodayScreen} options={{ title: "Today", headerShown: false }} />
       <TodayStack.Screen name="StampAlbum" component={StampAlbumScreen} options={{ title: "Stamp album" }} />
+      <TodayStack.Screen name="DaySchedule" component={DayScheduleScreen} options={{ title: "Day View" }} />
       <TodayStack.Screen name="EditTask" component={EditTaskScreen} />
-      <TodayStack.Screen name="HabitDetail" component={HabitDetailScreen} />
     </TodayStack.Navigator>
   );
 }
@@ -81,9 +84,9 @@ function TodayStackNavigator() {
 function TaskListStackNavigator() {
   return (
     <TaskListStack.Navigator screenOptions={screenOptions}>
-      {/* TaskListScreen sets its own dynamic title/header (Tasks <-> Archive
-          toggle) - see its useLayoutEffect. */}
       <TaskListStack.Screen name="TaskList" component={TaskListScreen} options={{ title: "Tasks" }} />
+      <TaskListStack.Screen name="DaySchedule" component={DayScheduleScreen} options={{ title: "Day View" }} />
+      <TaskListStack.Screen name="Archive" component={ArchiveScreen} />
       <TaskListStack.Screen name="EditTask" component={EditTaskScreen} />
     </TaskListStack.Navigator>
   );

@@ -1,6 +1,7 @@
-import { Ionicons } from "@expo/vector-icons";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { isBirthday } from "../lib/birthdays";
 import {
   blockGeometry,
   buildDayBlocks,
@@ -103,9 +104,12 @@ export default function DayTimeline({ date, tasks, external, isLoaded, isRefresh
               <Pressable
                 key={event.id}
                 onPress={() => openEvent(event)}
-                style={[styles.allDayChip, { borderLeftColor: event.color ?? colors.textMuted }]}
+                style={styles.allDayChip}
                 accessibilityRole="button"
               >
+                {isBirthday(event.title, event.calendarTitle) && (
+                  <MaterialCommunityIcons name="cake-variant-outline" size={15} color={colors.accent} />
+                )}
                 <Text style={styles.allDayText} numberOfLines={1}>
                   {event.title}
                 </Text>
@@ -163,14 +167,13 @@ function BlockView({
 }) {
   const roomForTwoLines = geometry.height >= TWO_LINE_MIN_HEIGHT;
 
-  // A calendar event: outlined, in its calendar's color, to set it apart from
-  // Aidha's own.
+  // A calendar event looks like Aidha's own; its calendar's name says which it is.
   if (block.kind === "external") {
     const event = block.external;
     const time = timeLabel(event, new Date(event.start));
     return (
-      <Pressable accessibilityRole="button" onPress={onOpen} style={[styles.block, styles.externalBlock, geometry]}>
-        <View style={[styles.accentBar, { backgroundColor: event.color ?? colors.textMuted }]} />
+      <Pressable accessibilityRole="button" onPress={onOpen} style={[styles.block, styles.eventBlock, geometry]}>
+        <View style={[styles.accentBar, { backgroundColor: colors.accent }]} />
         <View style={styles.blockBody}>
           <Text style={styles.blockTitle} numberOfLines={roomForTwoLines ? 2 : 1}>
             {roomForTwoLines ? event.title : `${event.title} · ${time}`}
@@ -187,19 +190,6 @@ function BlockView({
 
   const { task } = block;
   const done = task.is_completed;
-
-  if (block.kind === "travel") {
-    const leaveBy = task.leaving_by ? new Date(task.leaving_by) : null;
-    return (
-      <Pressable accessibilityRole="button" onPress={onOpen} style={[styles.block, styles.travelBlock, geometry]}>
-        <Ionicons name="car-outline" size={14} color={colors.warning} />
-        <Text style={styles.travelText} numberOfLines={roomForTwoLines ? 2 : 1}>
-          Leave by {leaveBy ? formatTime(leaveBy) : ""}
-          {roomForTwoLines && task.travel_duration_minutes != null ? ` · ${task.travel_duration_minutes} min` : ""}
-        </Text>
-      </Pressable>
-    );
-  }
 
   const isEvent = block.kind === "event";
   // "7:00 PM - 8:30 PM" once it has a duration; just the start otherwise.
@@ -283,11 +273,6 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     flexDirection: "row",
   },
-  externalBlock: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
   allDayRow: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -309,15 +294,16 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   allDayChip: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderLeftWidth: 4,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: colors.accentSoft,
     borderRadius: radius.small,
     paddingHorizontal: 8,
     paddingVertical: 5,
   },
   allDayText: {
+    flexShrink: 1,
     fontSize: type.caption,
     fontWeight: "600",
     color: colors.textPrimary,
@@ -354,21 +340,6 @@ const styles = StyleSheet.create({
     fontSize: type.micro,
     color: colors.textSecondary,
     marginTop: 1,
-  },
-  travelBlock: {
-    alignItems: "flex-start",
-    gap: 4,
-    padding: 6,
-    backgroundColor: colors.warningSoft,
-    borderWidth: 1,
-    borderColor: colors.warning,
-    borderStyle: "dashed",
-  },
-  travelText: {
-    flex: 1,
-    fontSize: type.micro,
-    fontWeight: "600",
-    color: colors.warning,
   },
   nowLine: {
     position: "absolute",

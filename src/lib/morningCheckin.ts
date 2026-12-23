@@ -92,7 +92,7 @@ export function toDigestItems(tasks: TaskRow[]): DigestItem[] {
     when: local(t.datetime),
     leaveBy: local(t.leaving_by),
     location: t.location_raw_text,
-    priority: t.priority,
+    priority: t.type === "event" ? null : t.priority,
     flexible: t.requires_downtime,
   }));
 }

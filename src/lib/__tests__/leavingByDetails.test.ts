@@ -38,4 +38,10 @@ describe("leavingByDetails", () => {
       leavingByDetails({ travel_duration_minutes: 60, departure_origin_label: null, travel_directions_summary: long })
     ).toContain(long);
   });
+
+  it("says when chosen transit came back as a walk", () => {
+    const walk = { travel_duration_minutes: 40, departure_origin_label: null, travel_directions_summary: "40 mins walk" };
+    expect(leavingByDetails({ ...walk, travel_mode: "transit" })).toContain("No transit found, so this is the walking time");
+    expect(leavingByDetails({ ...walk, travel_mode: "walking" })).toHaveLength(2);
+  });
 });

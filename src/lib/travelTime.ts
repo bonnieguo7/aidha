@@ -1,8 +1,7 @@
+import type { TravelMode } from "../types/task";
 import type { Coords } from "./geocoding";
 import { supabase } from "./supabase";
 import { withTimeout } from "./withTimeout";
-
-export type TravelMode = "transit" | "walking" | "driving";
 
 export interface TravelResult {
   durationMinutes: number;
@@ -62,15 +61,20 @@ function isInManhattan(coords: Coords): boolean {
   );
 }
 
-// Picks a travel mode instead of always using transit: always walk if it's
+// The route by the mode the user chose. With no choice, recommends one
+// instead of always using transit: always walk if it's
 // under 20 minutes, otherwise take the train from Manhattan (dense subway
 // coverage) or drive from anywhere else (transit is comparatively sparse
 // outside Manhattan, so driving is the more realistic default).
 export async function selectTravelRoute(
   origin: Coords,
   destination: Coords,
-  arrivalTime: Date
+  arrivalTime: Date,
+  chosenMode?: TravelMode | null
 ): Promise<TravelResult | null> {
+  // No falling back to another mode: a time for a trip they aren't making would mislead.
+  if (chosenMode) return getTravelDuration(origin, destination, arrivalTime, chosenMode);
+
   const walking = await getTravelDuration(origin, destination, arrivalTime, "walking");
 
   if (walking && walking.durationMinutes < 20) {
