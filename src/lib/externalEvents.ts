@@ -1,12 +1,18 @@
+import { SAME_TIME_WINDOW_MINUTES, similarTitles, type CalendarEvent } from "../../supabase/functions/_shared/googleCalendar";
 import { dayKey } from "./habits";
 import type { TaskRow } from "../types/task";
 
-// Events read from the calendars on the phone. They're shown beside Aidha's own
-// items but are read-only and never saved as tasks.
+// Events read from the calendars on the phone, and from a connected Google
+// Calendar. They're shown beside Aidha's own items but are read-only and never
+// saved as tasks.
 export interface ExternalEvent {
   // Unique per occurrence (a repeating event reuses its eventId).
   id: string;
   eventId: string;
+  // Where it was read from.
+  source: "device" | "google";
+  // Opens a Google event in Google Calendar.
+  url: string | null;
   title: string;
   start: string;
   end: string;
@@ -46,6 +52,8 @@ export function toExternalEvent(raw: RawCalendarEvent, calendar: CalendarInfo | 
   return {
     id: `${raw.id}@${start.getTime()}`,
     eventId: raw.id,
+    source: "device",
+    url: null,
     title: raw.title?.trim() || "(No title)",
     start: start.toISOString(),
     end: end.toISOString(),
@@ -61,6 +69,14 @@ function overlaps(event: ExternalEvent, from: Date, to: Date): boolean {
   const start = new Date(event.start).getTime();
   const end = Math.max(new Date(event.end).getTime(), start + 1);
   return start < to.getTime() && end > from.getTime();
+}
+
+// Names the calendar entry an Aidha copy came from. One occurrence of a
+// repeating event, or the whole of any other - which then stays linked if the
+// calendar moves it.
+export function linkKey(event: ExternalEvent): string {
+  if (event.source === "google") return event.id;
+  return event.recurring ? `${event.eventId}@${event.start}` : event.eventId;
 }
 
 // All-day events first, then by start time.
@@ -92,26 +108,6 @@ export function coveredDays(events: ExternalEvent[]): Set<string> {
   return days;
 }
 
-const SAME_TIME_MINUTES = 15;
-
-function titleWords(title: string): string[] {
-  return title
-    .toLowerCase()
-    .replace(/['’]/g, "")
-    .split(/[^a-z0-9]+/)
-    .filter((w) => w.length > 1 && !["at", "the", "with", "and", "to", "of"].includes(w));
-}
-
-// "Dinner at Crown Shy" and "Crown Shy dinner reservation" are the same thing:
-// most of the shorter title's words appear in the other.
-function similarTitles(a: string, b: string): boolean {
-  const x = titleWords(a);
-  const y = titleWords(b);
-  if (x.length === 0 || y.length === 0) return a.trim().toLowerCase() === b.trim().toLowerCase();
-  const [short, long] = x.length <= y.length ? [x, new Set(y)] : [y, new Set(x)];
-  return short.filter((w) => long.has(w)).length / short.length > 0.5;
-}
-
 // Drops calendar events that are already in Aidha - about the same time with a
 // matching title - so nothing is listed twice. Aidha's copy is the one kept.
 export function withoutDuplicates(events: ExternalEvent[], tasks: TaskRow[]): ExternalEvent[] {
@@ -122,10 +118,48 @@ export function withoutDuplicates(events: ExternalEvent[], tasks: TaskRow[]): Ex
       const when = new Date(t.datetime!);
       const sameTime = event.allDay
         ? dayKey(when) === dayKey(start)
-        : Math.abs(when.getTime() - start.getTime()) <= SAME_TIME_MINUTES * 60_000;
+        : Math.abs(when.getTime() - start.getTime()) <= SAME_TIME_WINDOW_MINUTES * 60_000;
       return sameTime && similarTitles(t.title, event.title);
     });
   });
+}
+
+// A Google event as shown in the app. All-day events arrive as plain dates and
+// become local midnights, so they cover the same days on any phone.
+export function fromGoogleEvent(event: CalendarEvent): ExternalEvent | null {
+  const localDate = (date: string) => new Date(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10)));
+  const start = event.allDay ? localDate(event.start) : new Date(event.start);
+  const end = event.allDay ? localDate(event.end) : new Date(event.end);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return null;
+  return {
+    id: event.id,
+    eventId: event.id,
+    source: "google",
+    url: event.url,
+    title: event.title,
+    start: start.toISOString(),
+    end: end.toISOString(),
+    allDay: event.allDay,
+    recurring: event.recurring,
+    location: event.location,
+    calendarTitle: event.calendarTitle,
+    color: event.color,
+  };
+}
+
+// Google events that aren't already shown from the phone's own calendars. When
+// Google is also added to the iPhone, every event would otherwise appear twice;
+// the phone's copy is kept.
+export function withoutPhoneCopies(google: ExternalEvent[], device: ExternalEvent[]): ExternalEvent[] {
+  return google.filter(
+    (g) =>
+      !device.some((d) => {
+        const sameTime = g.allDay
+          ? d.allDay && dayKey(new Date(d.start)) === dayKey(new Date(g.start))
+          : !d.allDay && Math.abs(new Date(d.start).getTime() - new Date(g.start).getTime()) <= SAME_TIME_WINDOW_MINUTES * 60_000;
+        return sameTime && similarTitles(d.title, g.title);
+      })
+  );
 }
 
 const clock = (d: Date) => d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });

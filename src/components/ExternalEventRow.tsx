@@ -1,16 +1,17 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { openExternalEvent } from "../lib/deviceCalendar";
 import { timeLabel, type ExternalEvent } from "../lib/externalEvents";
 import { colors } from "../lib/theme";
+import { useOpenCalendarEvent } from "../lib/useOpenCalendarEvent";
 
-// An event from one of the phone's calendars. It has no checkbox or delete -
-// Aidha only reads it - and tapping shows it from the calendar itself.
+// An event from a connected calendar. It has no checkbox or delete - Aidha only
+// reads calendars - and tapping opens it in the edit screen.
 export default function ExternalEventRow({ event, day }: { event: ExternalEvent; day: Date }) {
+  const openEvent = useOpenCalendarEvent();
   const details = [timeLabel(event, day), event.location].filter(Boolean).join(" · ");
   return (
     <Pressable
-      onPress={() => openExternalEvent(event)}
+      onPress={() => openEvent(event)}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={`${event.title}, ${details}, from your ${event.calendarTitle} calendar`}

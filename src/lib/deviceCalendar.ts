@@ -1,9 +1,10 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { requireOptionalNativeModule } from "expo";
-import { Alert, Platform } from "react-native";
+import { Alert, Linking, Platform } from "react-native";
 import { sortEvents, timeLabel, toExternalEvent, type ExternalEvent } from "./externalEvents";
 
 // The only file that talks to the phone's calendar, and only ever to read it.
+// (Google Calendar, read through the server, is in googleCalendar.ts.)
 //
 // The calendar library throws as soon as it's loaded in an app that was built
 // without it, so it's loaded only after checking its native modules are there -
@@ -117,11 +118,16 @@ export async function fetchExternalEvents(start: Date, end: Date): Promise<Exter
   }
 }
 
-// Shows the event in the phone's own event view; if that isn't possible, its
-// details in a simple dialog.
+// Shows the event in the phone's own event view (a Google event in Google
+// Calendar); if that isn't possible, its details in a simple dialog.
 export async function openExternalEvent(event: ExternalEvent): Promise<void> {
   const calendar = calendarLibrary();
   try {
+    if (event.source === "google") {
+      if (!event.url) throw new Error("no link");
+      await Linking.openURL(event.url);
+      return;
+    }
     if (!calendar) throw new Error("unavailable");
     const found = await calendar.ExpoCalendarEvent.get(event.eventId);
     const occurrence = event.recurring ? found.getOccurrenceSync({ instanceStartDate: new Date(event.start) }) : found;

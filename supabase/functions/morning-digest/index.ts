@@ -1,9 +1,18 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.111.0";
 import { corsHeaders } from "../_shared/cors.ts";
 import {
+  fetchCalendarEvents,
+  GoogleAuthError,
+  isShown,
+  listCalendars,
+  refreshAccessToken,
+  calendarDigestItems,
+} from "../_shared/googleCalendar.ts";
+import {
   composeMorningMessage,
   isDigestDue,
   toLocalWallClock,
+  zonedTimeToUtc,
   type DigestHabit,
   type DigestItem,
 } from "../_shared/morningDigest.ts";
@@ -34,6 +43,61 @@ interface Settings {
   user_id: string;
   send_time: string;
   timezone: string;
+}
+
+// Today's events from the user's Google Calendar, if they connected it. Any
+// problem here (revoked access, Google down) leaves them out rather than
+// stopping the summary.
+async function googleEventItems(
+  // deno-lint-ignore no-explicit-any
+  supabase: any,
+  userId: string,
+  today: string,
+  timeZone: string,
+  items: DigestItem[]
+): Promise<DigestItem[]> {
+  try {
+    const { data, error } = await supabase
+      .from("google_calendar_connections")
+      .select("client_id, refresh_token, status, calendar_overrides")
+      .eq("user_id", userId)
+      .eq("status", "active")
+      .maybeSingle();
+    if (error || !data) return [];
+
+    const accessToken = await refreshAccessToken(data.client_id, data.refresh_token);
+    const calendars = (await listCalendars(accessToken)).filter((c) => isShown(c, data.calendar_overrides ?? {}));
+    const nextDay = new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    // The user's whole local day.
+    const events = await fetchCalendarEvents(
+      accessToken,
+      calendars,
+      zonedTimeToUtc(`${today}T00:00`, timeZone),
+      zonedTimeToUtc(`${nextDay}T00:00`, timeZone)
+    );
+    // Events Aidha has its own copy of are already among the tasks (or done).
+    const copies = await supabase
+      .from("tasks")
+      .select("external_event_id")
+      .eq("user_id", userId)
+      .not("external_event_id", "is", null);
+    const copied = new Set((copies.data ?? []).map((c: { external_event_id: string }) => c.external_event_id));
+    return calendarDigestItems(
+      events.filter((e) => !copied.has(e.id)),
+      today,
+      (iso) => toLocalWallClock(iso, timeZone),
+      items
+    );
+  } catch (err) {
+    if (err instanceof GoogleAuthError) {
+      await supabase
+        .from("google_calendar_connections")
+        .update({ status: "needs_reconnect", updated_at: new Date().toISOString() })
+        .eq("user_id", userId);
+    }
+    console.error(`morning-digest: Google Calendar skipped for user ${userId}: ${String(err)}`);
+    return [];
+  }
 }
 
 // deno-lint-ignore no-explicit-any
@@ -91,6 +155,7 @@ async function writeMessage(supabase: any, settings: Settings, localNow: string)
   }));
 
   const today = localNow.slice(0, 10);
+  items.push(...(await googleEventItems(supabase, user_id, today, timezone, items)));
   const body = composeMorningMessage({ today, items, habits: digestHabits });
   const { error } = await supabase
     .from("morning_messages")

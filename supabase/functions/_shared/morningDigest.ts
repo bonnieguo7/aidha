@@ -16,6 +16,8 @@ export interface DigestItem {
   priority: "high" | "normal" | "low" | null;
   // A "whenever" task: its date, if any, is a nudge rather than a fixed time.
   flexible: boolean;
+  // An all-day calendar event: `when` is that day's midnight and isn't shown.
+  allDay?: boolean;
 }
 
 export interface DigestHabit {
@@ -135,7 +137,7 @@ function eventLine(item: DigestItem, today: string): string {
   const place = item.location && !/^\d/.test(item.location) ? item.location.split(",")[0].trim() : item.location;
   const where = place && !item.title.toLowerCase().includes(place.toLowerCase()) ? ` @ ${place}` : "";
   const leave = item.leaveBy?.startsWith(today) ? ` (leave by ${formatClock(item.leaveBy)})` : "";
-  return `${formatClock(item.when!)} ${item.title}${where}${leave}`;
+  return `${item.allDay ? "All day:" : formatClock(item.when!)} ${item.title}${where}${leave}`;
 }
 
 export function composeMorningMessage({ today, items, habits }: DigestInput): string {
@@ -201,6 +203,18 @@ export function toLocalWallClock(iso: string, timeZone: string): string {
   }).formatToParts(new Date(iso));
   const get = (type: string) => parts.find((p) => p.type === type)!.value;
   return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
+}
+
+// The instant a local wall-clock time ("YYYY-MM-DDTHH:mm") happens in
+// `timeZone`, as an ISO string - the inverse of toLocalWallClock. Used to turn
+// "the start of the user's day" into a point in time.
+export function zonedTimeToUtc(local: string, timeZone: string): string {
+  const asUtc = Date.parse(`${local}:00Z`);
+  const offset = (guess: number) =>
+    Date.parse(`${toLocalWallClock(new Date(guess).toISOString(), timeZone)}:00Z`) - guess;
+  // Two passes settle it, even on the hour a daylight-saving change lands.
+  const first = asUtc - offset(asUtc);
+  return new Date(asUtc - offset(first)).toISOString();
 }
 
 // How long after the chosen time a missed message is still worth writing. Past

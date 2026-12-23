@@ -13,7 +13,9 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { saveCalendarCopy } from "../lib/calendarCopy";
 import { confirmDelete } from "../lib/confirmDelete";
+import { openExternalEvent } from "../lib/deviceCalendar";
 import { DURATION_PRESETS, formatDuration } from "../lib/duration";
 import { leavingByDetails } from "../lib/leavingByDetails";
 import { effectivePriority } from "../lib/priority";
@@ -240,6 +242,21 @@ function EditTaskScreenContent({ route, navigation }: Props) {
   const [isSettingUpDeparture, setIsSettingUpDeparture] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Opened from a calendar event: nothing is saved until the first change, which
+  // creates Aidha's copy. Every save goes through savedRow() for that reason.
+  const [fromCalendar] = useState(route.params.task.calendar_draft);
+  const isDraft = Boolean(taskData.calendar_draft);
+  const copy = useRef<Promise<TaskRow> | null>(null);
+  function savedRow(): Promise<TaskRow> {
+    if (!taskData.calendar_draft) return Promise.resolve(taskData);
+    // Shared, so two fields saving at once don't make two copies.
+    copy.current ??= saveCalendarCopy(taskData).catch((err) => {
+      copy.current = null;
+      throw err;
+    });
+    return copy.current;
+  }
+
   // Typed fields keep a draft while they're being edited and save when the
   // user leaves the field (or the screen).
   const [titleDraft, setTitleDraft] = useState(taskData.title);
@@ -271,7 +288,11 @@ function EditTaskScreenContent({ route, navigation }: Props) {
   }, []);
 
   async function handleDelete() {
-    const confirmed = await confirmDelete(`Delete "${taskData.title}"? This can't be undone.`);
+    const confirmed = await confirmDelete(
+      taskData.external_event_id
+        ? `Delete Aidha's copy of "${taskData.title}"? The event stays in your calendar.`
+        : `Delete "${taskData.title}"? This can't be undone.`
+    );
     if (!confirmed) return;
 
     setError(null);
@@ -299,19 +320,21 @@ function EditTaskScreenContent({ route, navigation }: Props) {
           {saveStatus !== "idle" && (
             <Text style={styles.saveStatus}>{saveStatus === "saving" ? "Saving…" : "Saved"}</Text>
           )}
-          <Pressable
-            onPress={handleDelete}
-            disabled={isDeleting}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Delete"
-          >
-            {isDeleting ? (
-              <ActivityIndicator size="small" color={colors.danger} />
-            ) : (
-              <Ionicons name="trash-outline" size={20} color={colors.danger} />
-            )}
-          </Pressable>
+          {!isDraft && (
+            <Pressable
+              onPress={handleDelete}
+              disabled={isDeleting}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Delete"
+            >
+              {isDeleting ? (
+                <ActivityIndicator size="small" color={colors.danger} />
+              ) : (
+                <Ionicons name="trash-outline" size={20} color={colors.danger} />
+              )}
+            </Pressable>
+          )}
         </View>
       ),
       // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -347,11 +370,21 @@ function EditTaskScreenContent({ route, navigation }: Props) {
     setSavingField(key);
     setSaveStatus("saving");
     if (savedTimer.current) clearTimeout(savedTimer.current);
-    const previous = taskData;
+    let row: TaskRow;
+    try {
+      row = await savedRow();
+    } catch (err) {
+      setSavingField(null);
+      setSaveStatus("idle");
+      setError(err instanceof Error ? err.message : "Couldn't save.");
+      return false;
+    }
+    // A new copy is compared with itself as stored, not with the draft.
+    const previous = taskData.calendar_draft ? row : taskData;
     const { data, error: updateError } = await supabase
       .from("tasks")
       .update(patch)
-      .eq("id", taskData.id)
+      .eq("id", row.id)
       .select()
       .single();
     setSavingField(null);
@@ -437,7 +470,15 @@ function EditTaskScreenContent({ route, navigation }: Props) {
       setError("Couldn't access your location. Check that location access is enabled for this app, then try again.");
       return;
     }
-    const updated = await updateDepartureForTask(taskData, userLocation);
+    let row: TaskRow;
+    try {
+      row = await savedRow();
+    } catch (err) {
+      setIsSettingUpDeparture(false);
+      setError(err instanceof Error ? err.message : "Couldn't save.");
+      return;
+    }
+    const updated = await updateDepartureForTask(row, userLocation);
     setTaskData(updated);
     setIsSettingUpDeparture(false);
 
@@ -533,10 +574,11 @@ function EditTaskScreenContent({ route, navigation }: Props) {
 
     if (Object.keys(dbPatch).length === 0) return;
 
+    const row = await savedRow();
     const { data, error: updateError } = await supabase
       .from("tasks")
       .update(dbPatch)
-      .eq("id", taskData.id)
+      .eq("id", row.id)
       .select()
       .single();
 
@@ -727,6 +769,16 @@ function EditTaskScreenContent({ route, navigation }: Props) {
           accessibilityLabel="Title"
         />
         {error && <Text style={styles.error}>{error}</Text>}
+        {fromCalendar && (
+          <View style={styles.sourceRow}>
+            <Text style={styles.sourceText} numberOfLines={2}>
+              From your {fromCalendar.calendarTitle} calendar. Changes are saved in Aidha only.
+            </Text>
+            <Pressable onPress={() => openExternalEvent(fromCalendar)} hitSlop={8} accessibilityRole="button">
+              <Text style={styles.sourceLink}>Open</Text>
+            </Pressable>
+          </View>
+        )}
       </View>
 
       <SwipePages
@@ -1063,6 +1115,22 @@ function ChoiceRow({
 }
 
 const styles = StyleSheet.create({
+  sourceRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginTop: 6,
+  },
+  sourceText: {
+    flex: 1,
+    fontSize: 13,
+    color: colors.textSecondary,
+  },
+  sourceLink: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: colors.accent,
+  },
   container: {
     flex: 1,
     backgroundColor: colors.background,

@@ -5,6 +5,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import BarChart, { type Bar } from "../components/BarChart";
 import CalendarsCard from "../components/CalendarsCard";
+import GoogleCalendarCard from "../components/GoogleCalendarCard";
 import MorningCheckInCard from "../components/MorningCheckInCard";
 import { monthlyCounts, weeklyCounts, type PeriodCount } from "../lib/accomplishments";
 import { useAuth } from "../lib/AuthContext";
@@ -122,6 +123,8 @@ export default function ProfileScreen({ navigation }: Props) {
 
       <Text style={styles.sectionTitle}>Calendars</Text>
       <CalendarsCard />
+      <View style={styles.cardGap} />
+      <GoogleCalendarCard />
 
       <Text style={styles.sectionTitle}>Tasks & habits done</Text>
 
@@ -302,6 +305,9 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: colors.textPrimary,
     marginTop: 2,
+  },
+  cardGap: {
+    height: 10,
   },
   sectionTitle: {
     fontSize: 13,

@@ -1,11 +1,14 @@
+import { calendarDigestItems } from "../../supabase/functions/_shared/googleCalendar";
 import {
   composeMorningMessage,
   isDigestDue,
   type DigestHabit,
   type DigestItem,
 } from "../../supabase/functions/_shared/morningDigest";
+import { fetchCopiedEventKeys } from "./calendarCopy";
 import { formatReminderTime } from "./habits";
 import type { CheckInLevel } from "./checkIns";
+import { fetchGoogleCalendarEvents } from "./googleCalendar";
 import { fetchHabitCheckins, fetchHabits } from "./habitsApi";
 import { isoToLocalNaive, localIsoNow } from "./localDatetime";
 import { supabase } from "./supabase";
@@ -114,9 +117,18 @@ export async function previewMorningMessage(): Promise<string | null> {
     fetchHabitCheckins(since),
   ]);
   if (tasks.error || !habits.data || !checkins) return null;
+  const today = localIsoNow().slice(0, 10);
+  const items = toDigestItems((tasks.data ?? []) as TaskRow[]);
+  // Google Calendar events, as the server adds them to the real message.
+  const google = await fetchGoogleCalendarEvents(
+    new Date(now.getFullYear(), now.getMonth(), now.getDate()),
+    new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+  ).catch(() => []);
+  const copied = await fetchCopiedEventKeys();
+  const uncopied = google.filter((e) => !copied.has(e.id));
   return composeMorningMessage({
-    today: localIsoNow().slice(0, 10),
-    items: toDigestItems((tasks.data ?? []) as TaskRow[]),
+    today,
+    items: [...items, ...calendarDigestItems(uncopied, today, (iso) => local(iso) ?? "", items)],
     habits: toDigestHabits(habits.data, checkins),
   });
 }

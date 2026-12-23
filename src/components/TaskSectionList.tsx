@@ -271,6 +271,8 @@ export default function TaskSectionList({
 
   async function handleRefresh() {
     setIsRefreshing(true);
+    upcomingCalendar.refresh();
+    monthCalendar.refresh();
     await loadTasks();
     setIsRefreshing(false);
   }

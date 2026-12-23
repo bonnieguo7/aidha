@@ -1,4 +1,5 @@
 import type { ChatChange } from "../../supabase/functions/_shared/chatChanges";
+import type { ExternalEvent } from "../lib/externalEvents";
 
 export type TaskType = "event" | "task";
 export type DateCertainty = "exact" | "approximate" | "none";
@@ -125,4 +126,8 @@ export interface TaskRow {
   // whether there's a location to compute a "leaving by" reminder from.
   datetime_notification_id: string | null;
   created_at: string;
+  // Set on Aidha's copy of a calendar event (see lib/calendarCopy.ts).
+  external_event_id?: string | null;
+  // Never stored: the event behind a copy that hasn't been saved yet.
+  calendar_draft?: ExternalEvent;
 }

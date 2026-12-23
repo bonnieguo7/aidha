@@ -44,6 +44,7 @@
         }
       ],
       "@react-native-community/datetimepicker",
+      "expo-web-browser",
       [
         "expo-calendar",
         {

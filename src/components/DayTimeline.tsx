@@ -12,11 +12,11 @@ import {
   type BlockGeometry,
   type PositionedBlock,
 } from "../lib/dayLayout";
-import { openExternalEvent } from "../lib/deviceCalendar";
 import { itemEnd } from "../lib/duration";
 import { eventsOnDay, timeLabel, type ExternalEvent } from "../lib/externalEvents";
 import { colors } from "../lib/theme";
 import type { TaskRow } from "../types/task";
+import { useOpenCalendarEvent } from "../lib/useOpenCalendarEvent";
 
 const HOUR_HEIGHT = 60;
 const PX_PER_MINUTE = HOUR_HEIGHT / 60;
@@ -51,6 +51,7 @@ interface Props {
 }
 
 export default function DayTimeline({ date, tasks, external, isLoaded, isRefreshing, onRefresh, onOpenTask }: Props) {
+  const openEvent = useOpenCalendarEvent();
   const scrollRef = useRef<ScrollView>(null);
   const [gridWidth, setGridWidth] = useState(0);
   const [now, setNow] = useState(() => new Date());
@@ -101,7 +102,7 @@ export default function DayTimeline({ date, tasks, external, isLoaded, isRefresh
             {allDay.map((event) => (
               <Pressable
                 key={event.id}
-                onPress={() => openExternalEvent(event)}
+                onPress={() => openEvent(event)}
                 style={[styles.allDayChip, { borderLeftColor: event.color ?? colors.textMuted }]}
                 accessibilityRole="button"
               >
@@ -134,7 +135,7 @@ export default function DayTimeline({ date, tasks, external, isLoaded, isRefresh
                 key={block.id}
                 block={block}
                 geometry={blockGeometry(block, PX_PER_MINUTE, gridWidth)}
-                onOpen={() => (block.kind === "external" ? openExternalEvent(block.external) : onOpenTask(block.task))}
+                onOpen={() => (block.kind === "external" ? openEvent(block.external) : onOpenTask(block.task))}
               />
             ))}
         </View>

@@ -100,7 +100,7 @@ export default function DayView({
 
   async function handleRefresh() {
     setIsRefreshing(true);
-    calendar.reload();
+    calendar.refresh();
     await load(date);
     setIsRefreshing(false);
   }

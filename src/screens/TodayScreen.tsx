@@ -270,7 +270,7 @@ export default function TodayScreen({ navigation }: Props) {
   async function handleRefresh() {
     setIsRefreshing(true);
     habits.reload();
-    calendar.reload();
+    calendar.refresh();
     const rows = await loadTasks();
     await refreshHeroDeparture(rows);
     setIsRefreshing(false);

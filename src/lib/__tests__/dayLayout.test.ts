@@ -214,6 +214,8 @@ describe("buildExternalBlocks", () => {
   const ext = (id: string, start: string, end: string, allDay = false) => ({
     id,
     eventId: id,
+    source: "device" as const,
+    url: null,
     title: id,
     start: new Date(start).toISOString(),
     end: new Date(end).toISOString(),
