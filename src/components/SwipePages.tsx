@@ -1,15 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Keyboard,
-  Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
-import { colors } from "../lib/theme";
+import ViewSwitch from "./ViewSwitch";
 
 export interface SwipePage {
   key: string;
@@ -51,20 +49,12 @@ export default function SwipePages({ pages, swipeEnabled = true }: { pages: Swip
 
   return (
     <View style={styles.flex}>
-      <View style={styles.tabs} accessibilityRole="tablist">
-        {pages.map((page, i) => (
-          <Pressable
-            key={page.key}
-            onPress={() => show(i)}
-            style={[styles.tab, i === index && styles.tabActive]}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: i === index }}
-            accessibilityLabel={page.marked ? `${page.label}, has content` : page.label}
-          >
-            <Text style={[styles.tabText, i === index && styles.tabTextActive]}>{page.label}</Text>
-            {page.marked && <View style={styles.mark} />}
-          </Pressable>
-        ))}
+      <View style={styles.tabs}>
+        <ViewSwitch
+          options={pages.map((page) => ({ label: page.label, value: page.key, marked: page.marked }))}
+          value={pages[index].key}
+          onChange={(key) => show(pages.findIndex((page) => page.key === key))}
+        />
       </View>
 
       <View style={styles.pager} onLayout={(e) => setSize(e.nativeEvent.layout)}>
@@ -101,37 +91,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   tabs: {
-    flexDirection: "row",
     marginHorizontal: 16,
     marginTop: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  tab: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingVertical: 10,
-    borderBottomWidth: 2,
-    borderBottomColor: "transparent",
-  },
-  tabActive: {
-    borderBottomColor: colors.accent,
-  },
-  tabText: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: colors.textSecondary,
-  },
-  tabTextActive: {
-    color: colors.accent,
-  },
-  mark: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.accent,
   },
 });

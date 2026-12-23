@@ -13,7 +13,7 @@ import {
   type GoogleCalendarChoice,
   type GoogleStatus,
 } from "../lib/googleCalendar";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 
 // Profile's Google Calendar connection. Aidha reads the calendar on its server
 // (so the morning summary can include it) with read-only access, and the user
@@ -184,18 +184,18 @@ export default function GoogleCalendarCard() {
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
-    borderRadius: 16,
+    borderRadius: radius.medium,
     borderWidth: 1,
     borderColor: colors.border,
     padding: 14,
   },
   title: {
-    fontSize: 16,
+    fontSize: type.large,
     fontWeight: "700",
     color: colors.textPrimary,
   },
   subtitle: {
-    fontSize: 13,
+    fontSize: type.caption,
     lineHeight: 18,
     color: colors.textSecondary,
     marginTop: 2,
@@ -209,7 +209,7 @@ const styles = StyleSheet.create({
     minWidth: 120,
     alignItems: "center",
     backgroundColor: colors.accent,
-    borderRadius: 18,
+    borderRadius: radius.pill,
     paddingHorizontal: 16,
     paddingVertical: 9,
     marginTop: 12,
@@ -219,7 +219,7 @@ const styles = StyleSheet.create({
   },
   buttonText: {
     color: colors.onSurfaceInverse,
-    fontSize: 14,
+    fontSize: type.body,
     fontWeight: "600",
   },
   line: {
@@ -232,7 +232,7 @@ const styles = StyleSheet.create({
   },
   lineLabel: {
     flex: 1,
-    fontSize: 14,
+    fontSize: type.body,
     fontWeight: "500",
     color: colors.textPrimary,
   },
@@ -245,11 +245,11 @@ const styles = StyleSheet.create({
   swatch: {
     width: 10,
     height: 10,
-    borderRadius: 5,
+    borderRadius: radius.pill,
   },
   calendarTitle: {
     flex: 1,
-    fontSize: 15,
+    fontSize: type.body,
     color: colors.textPrimary,
   },
   disconnect: {
@@ -257,7 +257,7 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   disconnectText: {
-    fontSize: 14,
+    fontSize: type.body,
     color: colors.danger,
   },
 });

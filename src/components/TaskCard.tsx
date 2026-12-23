@@ -2,8 +2,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { StyleSheet, Text, View } from "react-native";
 import { formatDuration } from "../lib/duration";
 import { notesPreview } from "../lib/notes";
-import { effectivePriority } from "../lib/priority";
-import { colors } from "../lib/theme";
+import { effectivePriority, PRIORITY_LABELS } from "../lib/priority";
+import { colors, radius, type } from "../lib/theme";
 import type { ClarificationField, ParsedTask } from "../types/task";
 
 function formatDatetime(iso: string | null): string {
@@ -85,7 +85,7 @@ export default function TaskCard({ task }: { task: ParsedTask }) {
       {showPriority && (
         <Row
           icon="flag-outline"
-          text={priority ? `${priority} priority` : "Priority unclear"}
+          text={priority ? `${PRIORITY_LABELS[priority]} priority` : "Priority unclear"}
           flagged={!priority && isFlagged("priority")}
         />
       )}
@@ -111,7 +111,7 @@ export default function TaskCard({ task }: { task: ParsedTask }) {
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
-    borderRadius: 14,
+    borderRadius: radius.medium,
     padding: 14,
     borderWidth: 1,
     borderColor: colors.border,
@@ -123,7 +123,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   title: {
-    fontSize: 16,
+    fontSize: type.large,
     fontWeight: "700",
     flexShrink: 1,
     marginRight: 8,
@@ -131,13 +131,13 @@ const styles = StyleSheet.create({
   },
   typeBadge: {
     backgroundColor: colors.accentSoft,
-    borderRadius: 999,
+    borderRadius: radius.pill,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
   typeBadgeText: {
     color: colors.accent,
-    fontSize: 11,
+    fontSize: type.caption,
     fontWeight: "600",
     textTransform: "uppercase",
   },
@@ -151,7 +151,7 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   rowText: {
-    fontSize: 14,
+    fontSize: type.body,
     color: colors.textPrimary,
   },
   rowTextFlagged: {
@@ -160,12 +160,12 @@ const styles = StyleSheet.create({
   },
   flagBadge: {
     marginLeft: 8,
-    fontSize: 11,
+    fontSize: type.caption,
     color: colors.warning,
     backgroundColor: colors.warningSoft,
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 6,
+    borderRadius: radius.small,
     overflow: "hidden",
   },
 });

@@ -1,5 +1,7 @@
 // Shared color palette - warm cream/rose, used across every screen so the app
 // reads as one consistent system instead of per-screen one-off hex values.
+// Text colors keep at least 4.5:1 contrast on every background they sit on
+// (see __tests__/theme.test.ts).
 export const colors = {
   background: "#F6F1EA",
   surface: "#FFFFFF",
@@ -7,24 +9,43 @@ export const colors = {
   border: "#EAE0D6",
 
   textPrimary: "#241E1B",
-  textSecondary: "#8F7E74",
-  textMuted: "#B3A79D",
+  textSecondary: "#6B5C53",
+  textMuted: "#786960",
   onSurfaceInverse: "#FFFFFF",
 
   // Rose/maroon - primary brand accent (buttons, links, active states, hero card).
-  accent: "#A34C59",
-  accentDark: "#8C3F4B",
+  accent: "#96414E",
+  accentDark: "#7C3440",
   accentSoft: "#F4D9DA",
 
-  // Peach/amber - overdue and recurring.
-  warning: "#B3763F",
+  // Amber - overdue, or something needs attention.
+  warning: "#8A5520",
   warningSoft: "#F1DCC2",
 
-  // Sage green - later today / completed / done.
-  success: "#6E8F5B",
+  // Sage green - done, and nothing else.
+  success: "#4C6B38",
   successSoft: "#DEE8D2",
 
-  // Muted red - destructive actions only.
-  danger: "#B4433F",
+  // Red - errors and destructive actions. Kept clear of the rose accent.
+  danger: "#B3261E",
   dangerSoft: "#F4DAD8",
+} as const;
+
+// Text sizes. `micro` is only for dense grids (calendar, timeline, charts).
+export const type = {
+  micro: 12,
+  caption: 13,
+  body: 15,
+  large: 17,
+  title: 20,
+  heading: 28,
+} as const;
+
+// Corner sizes: small for controls inside cards, medium for cards and inputs,
+// large for bubbles and sheets, pill for buttons, chips and circles.
+export const radius = {
+  small: 8,
+  medium: 14,
+  large: 20,
+  pill: 999,
 } as const;

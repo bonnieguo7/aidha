@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { ActivityIndicator, Pressable, StyleSheet, Text } from "react-native";
 import { canLeave } from "../lib/stamps";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 import { useNow } from "../lib/useNow";
 import type { TaskRow } from "../types/task";
 
@@ -51,13 +51,13 @@ const styles = StyleSheet.create({
   },
   full: {
     minHeight: 50,
-    borderRadius: 14,
+    borderRadius: radius.pill,
     marginTop: 12,
   },
   compact: {
     minHeight: 30,
     minWidth: 58,
-    borderRadius: 15,
+    borderRadius: radius.pill,
     paddingHorizontal: 12,
   },
   pressed: {
@@ -65,12 +65,12 @@ const styles = StyleSheet.create({
   },
   fullText: {
     color: colors.onSurfaceInverse,
-    fontSize: 17,
+    fontSize: type.large,
     fontWeight: "700",
   },
   compactText: {
     color: colors.onSurfaceInverse,
-    fontSize: 12,
+    fontSize: type.caption,
     fontWeight: "700",
   },
 });

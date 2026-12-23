@@ -12,3 +12,6 @@ export function effectivePriority(item: { type: TaskType; priority: Priority | n
   if (item.priority) return item.priority;
   return item.type === "task" ? DEFAULT_TASK_PRIORITY : null;
 }
+
+// What each priority is called, everywhere it's shown.
+export const PRIORITY_LABELS: Record<Priority, string> = { high: "High", normal: "Medium", low: "Low" };

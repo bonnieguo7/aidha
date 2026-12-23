@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { useState } from "react";
 import HabitRowItem from "./HabitRowItem";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 import { useHabits } from "../lib/useHabits";
 import type { HabitRow } from "../types/habit";
 
@@ -115,7 +115,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   summary: {
-    fontSize: 14,
+    fontSize: type.body,
     color: colors.textSecondary,
   },
   newButton: {
@@ -123,13 +123,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
     backgroundColor: colors.accent,
-    borderRadius: 999,
+    borderRadius: radius.pill,
     paddingVertical: 8,
     paddingHorizontal: 14,
   },
   newButtonText: {
     color: colors.onSurfaceInverse,
-    fontSize: 14,
+    fontSize: type.body,
     fontWeight: "700",
   },
   emptyButton: {
@@ -139,7 +139,7 @@ const styles = StyleSheet.create({
   },
   error: {
     color: colors.danger,
-    fontSize: 14,
+    fontSize: type.body,
     marginBottom: 12,
   },
   empty: {
@@ -149,12 +149,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   emptyTitle: {
-    fontSize: 16,
+    fontSize: type.large,
     fontWeight: "700",
     color: colors.textPrimary,
   },
   emptyText: {
-    fontSize: 14,
+    fontSize: type.body,
     color: colors.textSecondary,
     textAlign: "center",
     lineHeight: 20,

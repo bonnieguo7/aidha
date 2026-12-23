@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMemo, useRef, useState } from "react";
 import { PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 
 const WEEKDAY_LABELS = ["S", "M", "T", "W", "T", "F", "S"];
 const SWIPE_THRESHOLD = 50;
@@ -102,18 +102,19 @@ export default function CalendarMonthView({ eventDates, selectedDate, onSelectDa
   return (
     <View>
       <View style={styles.header}>
-        <Pressable onPress={() => goToMonth(addMonths(monthStart, -1))} hitSlop={10} style={styles.navButton}>
+        <Pressable onPress={() => goToMonth(addMonths(monthStart, -1))} accessibilityRole="button" accessibilityLabel="Previous month" hitSlop={10} style={styles.navButton}>
           <Ionicons name="chevron-back" size={18} color={colors.accent} />
         </Pressable>
         <Text style={styles.monthLabel}>
           {monthStart.toLocaleDateString(undefined, { month: "long", year: "numeric" })}
         </Text>
-        <Pressable onPress={() => goToMonth(addMonths(monthStart, 1))} hitSlop={10} style={styles.navButton}>
+        <Pressable onPress={() => goToMonth(addMonths(monthStart, 1))} accessibilityRole="button" accessibilityLabel="Next month" hitSlop={10} style={styles.navButton}>
           <Ionicons name="chevron-forward" size={18} color={colors.accent} />
         </Pressable>
       </View>
 
       <Pressable
+        accessibilityRole="button"
         onPress={() => {
           goToMonth(startOfMonth(today));
           onSelectDate(today);
@@ -139,7 +140,14 @@ export default function CalendarMonthView({ eventDates, selectedDate, onSelectDa
             const isSelected = isSameDay(cell, selectedDate);
             const hasEvents = eventDates.has(dateKey(cell));
             return (
-              <Pressable key={index} onPress={() => onSelectDate(cell)} style={styles.cell}>
+              <Pressable
+                key={index}
+                onPress={() => onSelectDate(cell)}
+                style={styles.cell}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
+                accessibilityLabel={`${cell.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}${hasEvents ? ", has events" : ""}`}
+              >
                 <View
                   style={[
                     styles.dayCircle,
@@ -177,7 +185,7 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   monthLabel: {
-    fontSize: 15,
+    fontSize: type.body,
     fontWeight: "600",
     color: colors.textPrimary,
   },
@@ -187,7 +195,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   todayLinkText: {
-    fontSize: 12,
+    fontSize: type.caption,
     fontWeight: "600",
     color: colors.accent,
   },
@@ -197,7 +205,7 @@ const styles = StyleSheet.create({
   weekdayLabel: {
     flex: 1,
     textAlign: "center",
-    fontSize: 11,
+    fontSize: type.micro,
     color: colors.textSecondary,
     paddingVertical: 4,
   },
@@ -213,7 +221,7 @@ const styles = StyleSheet.create({
   dayCircle: {
     width: 28,
     height: 28,
-    borderRadius: 14,
+    borderRadius: radius.pill,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -225,7 +233,7 @@ const styles = StyleSheet.create({
     borderColor: colors.accent,
   },
   dayNumber: {
-    fontSize: 13,
+    fontSize: type.caption,
     color: colors.textPrimary,
   },
   dayNumberSelected: {
@@ -239,7 +247,7 @@ const styles = StyleSheet.create({
   dot: {
     width: 4,
     height: 4,
-    borderRadius: 2,
+    borderRadius: radius.pill,
     marginTop: 3,
     backgroundColor: "transparent",
   },

@@ -5,7 +5,7 @@ import DatePickerField from "./DatePickerField";
 import TimePickerField from "./TimePickerField";
 import { formatDuration } from "../lib/duration";
 import { notesPreview } from "../lib/notes";
-import { effectivePriority } from "../lib/priority";
+import { effectivePriority, PRIORITY_LABELS } from "../lib/priority";
 import { colors } from "../lib/theme";
 import type { ParsedTask, Priority, RecurringFrequency, TaskType } from "../types/task";
 
@@ -328,6 +328,7 @@ export default function PendingTaskFields({
               const selected = locationDraft === place;
               return (
                 <Pressable
+                  accessibilityRole="button"
                   key={place}
                   onPress={() => setLocationDraft(place)}
                   style={[fieldEditorStyles.segment, selected && fieldEditorStyles.segmentSelected]}
@@ -346,7 +347,7 @@ export default function PendingTaskFields({
       <FieldRow
         icon="flag-outline"
         label="Priority"
-        value={effectivePriority(task) ? capitalize(effectivePriority(task)!) : "None"}
+        value={PRIORITY_LABELS[effectivePriority(task)!] ?? "None"}
         expanded={!!expanded.priority}
         onToggle={() => toggleField("priority")}
       >
@@ -356,7 +357,7 @@ export default function PendingTaskFields({
             // simply means low, so Low is the way to say it.
             ...(task.type === "task" ? [] : [{ label: "None", value: NO_PRIORITY }]),
             { label: "Low", value: "low" as Priority },
-            { label: "Normal", value: "normal" as Priority },
+            { label: PRIORITY_LABELS.normal, value: "normal" as Priority },
             { label: "High", value: "high" as Priority },
           ]}
           value={priorityDraft}

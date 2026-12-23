@@ -19,7 +19,7 @@ import { blankHabit, cadenceLabel, finalizeHabit } from "../lib/habits";
 import { createHabit, fetchHabits } from "../lib/habitsApi";
 import { HABIT_SUGGESTIONS, hasHabitTitled, type HabitSuggestion } from "../lib/habitSuggestions";
 import { ensureNotificationPermission } from "../lib/notifications";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 import type { TasksStackParamList } from "../navigation/types";
 import type { HabitDraft } from "../types/habit";
 
@@ -105,7 +105,7 @@ export default function NewHabitScreen({ navigation }: Props) {
         </ScrollView>
 
         <View style={styles.actionsBar}>
-          <Pressable onPress={() => setDraft(null)} disabled={isSaving} hitSlop={8}>
+          <Pressable accessibilityRole="button" onPress={() => setDraft(null)} disabled={isSaving} hitSlop={8}>
             <Text style={styles.backText}>Back to suggestions</Text>
           </Pressable>
           <Pressable
@@ -208,7 +208,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
     backgroundColor: colors.surface,
-    borderRadius: 16,
+    borderRadius: radius.medium,
     borderWidth: 1,
     borderColor: colors.border,
     padding: 14,
@@ -216,29 +216,29 @@ const styles = StyleSheet.create({
   customIcon: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: radius.pill,
     backgroundColor: colors.accent,
     alignItems: "center",
     justifyContent: "center",
   },
   customTitle: {
-    fontSize: 16,
+    fontSize: type.large,
     fontWeight: "700",
     color: colors.textPrimary,
   },
   customSubtitle: {
-    fontSize: 13,
+    fontSize: type.caption,
     color: colors.textSecondary,
     marginTop: 2,
   },
   heading: {
-    fontSize: 20,
+    fontSize: type.title,
     fontWeight: "800",
     color: colors.textPrimary,
     marginTop: 28,
   },
   subheading: {
-    fontSize: 14,
+    fontSize: type.body,
     color: colors.textSecondary,
     marginTop: 2,
   },
@@ -246,7 +246,7 @@ const styles = StyleSheet.create({
     marginTop: 18,
   },
   groupTitle: {
-    fontSize: 12,
+    fontSize: type.caption,
     fontWeight: "700",
     letterSpacing: 0.6,
     textTransform: "uppercase",
@@ -255,7 +255,7 @@ const styles = StyleSheet.create({
   },
   groupCard: {
     backgroundColor: colors.surface,
-    borderRadius: 16,
+    borderRadius: radius.medium,
     borderWidth: 1,
     borderColor: colors.border,
     paddingHorizontal: 14,
@@ -273,16 +273,16 @@ const styles = StyleSheet.create({
   emojiWrap: {
     width: 38,
     height: 38,
-    borderRadius: 19,
+    borderRadius: radius.pill,
     backgroundColor: colors.surfaceAlt,
     alignItems: "center",
     justifyContent: "center",
   },
   emoji: {
-    fontSize: 20,
+    fontSize: type.title,
   },
   suggestionTitle: {
-    fontSize: 15,
+    fontSize: type.body,
     fontWeight: "600",
     color: colors.textPrimary,
   },
@@ -290,7 +290,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   suggestionCadence: {
-    fontSize: 13,
+    fontSize: type.caption,
     color: colors.textSecondary,
     marginTop: 1,
   },
@@ -299,12 +299,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 3,
     backgroundColor: colors.successSoft,
-    borderRadius: 999,
+    borderRadius: radius.pill,
     paddingHorizontal: 8,
     paddingVertical: 4,
   },
   addedText: {
-    fontSize: 12,
+    fontSize: type.caption,
     fontWeight: "700",
     color: colors.success,
   },
@@ -312,16 +312,16 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 14,
+    borderRadius: radius.medium,
     paddingHorizontal: 16,
     paddingVertical: 14,
-    fontSize: 18,
+    fontSize: type.title,
     fontWeight: "600",
     color: colors.textPrimary,
     minHeight: 56,
   },
   formHint: {
-    fontSize: 13,
+    fontSize: type.caption,
     color: colors.textSecondary,
     marginTop: 10,
     marginBottom: 12,
@@ -343,11 +343,11 @@ const styles = StyleSheet.create({
   },
   backText: {
     color: colors.textSecondary,
-    fontSize: 14,
+    fontSize: type.body,
   },
   saveButton: {
     backgroundColor: colors.accent,
-    borderRadius: 20,
+    borderRadius: radius.pill,
     paddingVertical: 10,
     paddingHorizontal: 24,
     minWidth: 120,
@@ -356,7 +356,7 @@ const styles = StyleSheet.create({
   },
   saveText: {
     color: colors.onSurfaceInverse,
-    fontSize: 16,
+    fontSize: type.large,
     fontWeight: "600",
   },
   disabled: {

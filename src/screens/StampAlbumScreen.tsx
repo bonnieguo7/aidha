@@ -7,7 +7,7 @@ import { useAccomplishments } from "../lib/AccomplishmentsContext";
 import { departureStamp, fetchRecentDepartures } from "../lib/departures";
 import { fetchStamps } from "../lib/fetchStamps";
 import { clockTime, VERDICT_LABEL, type Stamp } from "../lib/stamps";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 
 const RECENT_DEPARTURES = 5;
 const PAGE_MARGIN = 16;
@@ -194,19 +194,19 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   title: {
-    fontSize: 22,
+    fontSize: type.title,
     fontWeight: "700",
     color: colors.textPrimary,
   },
   date: {
-    fontSize: 13,
+    fontSize: type.caption,
     color: colors.textSecondary,
     marginTop: 2,
   },
   page: {
     minHeight: 300,
     backgroundColor: colors.surfaceAlt,
-    borderRadius: 18,
+    borderRadius: radius.medium,
     borderWidth: 1,
     borderColor: colors.border,
     padding: PAGE_PADDING,
@@ -218,7 +218,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   empty: {
-    fontSize: 15,
+    fontSize: type.body,
     color: colors.textSecondary,
     textAlign: "center",
   },
@@ -229,14 +229,14 @@ const styles = StyleSheet.create({
     rowGap: 18,
   },
   caption: {
-    fontSize: 12,
+    fontSize: type.caption,
     fontWeight: "600",
     color: colors.textPrimary,
     textAlign: "center",
     marginTop: 6,
   },
   captionDetail: {
-    fontSize: 11,
+    fontSize: type.micro,
     color: colors.textSecondary,
     textAlign: "center",
     marginTop: 1,
@@ -250,7 +250,7 @@ const styles = StyleSheet.create({
   },
   summaryText: {
     flexShrink: 1,
-    fontSize: 14,
+    fontSize: type.body,
     color: colors.textPrimary,
   },
 });

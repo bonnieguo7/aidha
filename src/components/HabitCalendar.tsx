@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { checkinsByDay, dayKey, monthGrid } from "../lib/habits";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 import type { HabitCadence, HabitCheckin } from "../types/habit";
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
@@ -135,7 +135,7 @@ export default function HabitCalendar({
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
-    borderRadius: 16,
+    borderRadius: radius.medium,
     borderWidth: 1,
     borderColor: colors.border,
     padding: 12,
@@ -148,7 +148,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   monthLabel: {
-    fontSize: 15,
+    fontSize: type.body,
     fontWeight: "700",
     color: colors.textPrimary,
   },
@@ -158,7 +158,7 @@ const styles = StyleSheet.create({
   weekday: {
     flex: 1,
     textAlign: "center",
-    fontSize: 11,
+    fontSize: type.micro,
     fontWeight: "600",
     color: colors.textMuted,
     paddingVertical: 4,
@@ -171,7 +171,7 @@ const styles = StyleSheet.create({
   dayCircle: {
     width: 34,
     height: 34,
-    borderRadius: 17,
+    borderRadius: radius.pill,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -186,7 +186,7 @@ const styles = StyleSheet.create({
     borderColor: colors.success,
   },
   dayText: {
-    fontSize: 14,
+    fontSize: type.body,
     color: colors.textPrimary,
     fontVariant: ["tabular-nums"],
   },
@@ -202,7 +202,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   hint: {
-    fontSize: 12,
+    fontSize: type.caption,
     color: colors.textSecondary,
     textAlign: "center",
     marginTop: 8,

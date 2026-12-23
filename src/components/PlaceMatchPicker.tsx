@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import type { PlaceMatch } from "../lib/resolvePlace";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 
 // Under a new task's card: the real place found for what the user typed, with
 // any other likely ones and the option to keep their own words.
@@ -83,20 +83,20 @@ const styles = StyleSheet.create({
   },
   statusText: {
     flexShrink: 1,
-    fontSize: 13,
+    fontSize: type.caption,
     color: colors.textSecondary,
   },
   card: {
     marginTop: 10,
     backgroundColor: colors.surface,
-    borderRadius: 14,
+    borderRadius: radius.medium,
     borderWidth: 1,
     borderColor: colors.border,
     paddingHorizontal: 12,
     paddingTop: 10,
   },
   heading: {
-    fontSize: 11,
+    fontSize: type.caption,
     fontWeight: "700",
     textTransform: "uppercase",
     letterSpacing: 0.6,
@@ -116,12 +116,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   title: {
-    fontSize: 14,
+    fontSize: type.body,
     fontWeight: "600",
     color: colors.textPrimary,
   },
   detail: {
-    fontSize: 12,
+    fontSize: type.caption,
     color: colors.textSecondary,
     marginTop: 1,
   },

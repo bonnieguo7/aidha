@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { DURATION_PRESETS, formatDuration, parseDurationInput } from "../lib/duration";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 
 // Shared field-row/segmented-control UI, originally built for EditTaskScreen's
 // per-field editors and extracted here so the pre-save task editor (NewTaskScreen)
@@ -119,6 +119,7 @@ export function EditorActions({
   return (
     <View style={fieldEditorStyles.editorActionsRow}>
       <Pressable
+        accessibilityRole="button"
         onPress={onSave}
         disabled={saving}
         style={[fieldEditorStyles.saveChip, saving && fieldEditorStyles.buttonDisabled]}
@@ -129,7 +130,7 @@ export function EditorActions({
           <Text style={fieldEditorStyles.saveChipText}>Save</Text>
         )}
       </Pressable>
-      <Pressable onPress={onCancel} disabled={saving} hitSlop={8}>
+      <Pressable accessibilityRole="button" onPress={onCancel} disabled={saving} hitSlop={8}>
         <Text style={fieldEditorStyles.cancelLink}>Cancel</Text>
       </Pressable>
     </View>
@@ -163,7 +164,13 @@ export function FieldRow({
 }) {
   return (
     <View style={[fieldEditorStyles.fieldRow, bordered && fieldEditorStyles.fieldRowBorder]}>
-      <Pressable style={fieldEditorStyles.fieldRowHeader} onPress={onToggle} disabled={readOnly}>
+      <Pressable
+        style={fieldEditorStyles.fieldRowHeader}
+        onPress={onToggle}
+        disabled={readOnly}
+        accessibilityRole={readOnly ? undefined : "button"}
+        accessibilityState={children && !readOnly ? { expanded } : undefined}
+      >
         <View style={[fieldEditorStyles.fieldIcon, iconBackground ? { backgroundColor: iconBackground } : null]}>
           <Ionicons name={icon} size={16} color={iconColor} />
         </View>
@@ -173,7 +180,13 @@ export function FieldRow({
             {value}
           </Text>
         </View>
-        {!readOnly && <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />}
+        {!readOnly && (
+          <Ionicons
+            name={!children ? "chevron-forward" : expanded ? "chevron-up" : "chevron-down"}
+            size={18}
+            color={colors.textMuted}
+          />
+        )}
       </Pressable>
       {expanded && <View style={fieldEditorStyles.fieldEditor}>{children}</View>}
     </View>
@@ -183,7 +196,7 @@ export function FieldRow({
 export const fieldEditorStyles = StyleSheet.create({
   detailsCard: {
     backgroundColor: colors.surfaceAlt,
-    borderRadius: 14,
+    borderRadius: radius.medium,
     overflow: "hidden",
   },
   fieldRow: {
@@ -202,7 +215,7 @@ export const fieldEditorStyles = StyleSheet.create({
   fieldIcon: {
     width: 28,
     height: 28,
-    borderRadius: 8,
+    borderRadius: radius.small,
     backgroundColor: colors.surfaceAlt,
     alignItems: "center",
     justifyContent: "center",
@@ -211,11 +224,11 @@ export const fieldEditorStyles = StyleSheet.create({
     flex: 1,
   },
   fieldRowLabel: {
-    fontSize: 12,
+    fontSize: type.caption,
     color: colors.textSecondary,
   },
   fieldRowValue: {
-    fontSize: 16,
+    fontSize: type.large,
     color: colors.textPrimary,
     fontWeight: "500",
     marginTop: 1,
@@ -234,10 +247,10 @@ export const fieldEditorStyles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.accent,
-    borderRadius: 10,
+    borderRadius: radius.small,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    fontSize: 15,
+    fontSize: type.body,
     color: colors.textPrimary,
   },
   recurrenceDetailInput: {
@@ -256,7 +269,7 @@ export const fieldEditorStyles = StyleSheet.create({
   segment: {
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 999,
+    borderRadius: radius.pill,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
@@ -269,14 +282,14 @@ export const fieldEditorStyles = StyleSheet.create({
     paddingVertical: 6,
   },
   segmentTextCompact: {
-    fontSize: 13,
+    fontSize: type.caption,
   },
   segmentSelected: {
     backgroundColor: colors.accent,
     borderColor: colors.accent,
   },
   segmentText: {
-    fontSize: 14,
+    fontSize: type.body,
     color: colors.textPrimary,
     fontWeight: "500",
   },
@@ -291,7 +304,7 @@ export const fieldEditorStyles = StyleSheet.create({
   },
   saveChip: {
     backgroundColor: colors.accent,
-    borderRadius: 8,
+    borderRadius: radius.pill,
     paddingHorizontal: 16,
     paddingVertical: 8,
     alignItems: "center",
@@ -299,19 +312,19 @@ export const fieldEditorStyles = StyleSheet.create({
   },
   saveChipText: {
     color: colors.onSurfaceInverse,
-    fontSize: 14,
+    fontSize: type.body,
     fontWeight: "600",
   },
   cancelLink: {
     color: colors.textSecondary,
-    fontSize: 14,
+    fontSize: type.body,
   },
   buttonDisabled: {
     opacity: 0.5,
   },
   durationHint: {
     marginTop: 6,
-    fontSize: 12,
+    fontSize: type.caption,
     color: colors.danger,
   },
 });

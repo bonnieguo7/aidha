@@ -18,7 +18,7 @@ import { confirmDelete } from "../lib/confirmDelete";
 import { openExternalEvent } from "../lib/deviceCalendar";
 import { DURATION_PRESETS, formatDuration } from "../lib/duration";
 import { leavingByDetails } from "../lib/leavingByDetails";
-import { effectivePriority } from "../lib/priority";
+import { effectivePriority, PRIORITY_LABELS } from "../lib/priority";
 import { isoToLocalNaive, localIsoNow, localNaiveToUtcIso } from "../lib/localDatetime";
 import { getCurrentUserLocation } from "../lib/locationPermission";
 import { openInMaps } from "../lib/maps";
@@ -28,7 +28,7 @@ import { cancelNotification } from "../lib/notifications";
 import { refreshLeavingNotification, updateDepartureForTask } from "../lib/scheduleDeparture";
 import { supabase } from "../lib/supabase";
 import { syncDueNotification } from "../lib/syncDueNotification";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 import DatePickerField from "../components/DatePickerField";
 import { DurationPicker, EditorActions, SegmentedControl } from "../components/FieldEditorUI";
 import SwipePages from "../components/SwipePages";
@@ -191,7 +191,13 @@ function FieldRow({
 }) {
   return (
     <View style={[styles.fieldRow, bordered && styles.fieldRowBorder]}>
-      <Pressable style={styles.fieldRowHeader} onPress={onToggle} disabled={readOnly}>
+      <Pressable
+        style={styles.fieldRowHeader}
+        onPress={onToggle}
+        disabled={readOnly}
+        accessibilityRole={readOnly ? undefined : "button"}
+        accessibilityState={children && !readOnly ? { expanded } : undefined}
+      >
         <View style={[styles.fieldIcon, iconBackground ? { backgroundColor: iconBackground } : null]}>
           <Ionicons name={icon} size={16} color={iconColor} />
         </View>
@@ -206,7 +212,13 @@ function FieldRow({
             </Text>
           ))}
         </View>
-        {!readOnly && <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />}
+        {!readOnly && (
+          <Ionicons
+            name={!children ? "chevron-forward" : expanded ? "chevron-up" : "chevron-down"}
+            size={18}
+            color={colors.textMuted}
+          />
+        )}
       </Pressable>
       {expanded && <View style={styles.fieldEditor}>{children}</View>}
     </View>
@@ -817,7 +829,7 @@ function EditTaskScreenContent({ route, navigation }: Props) {
                       <View style={styles.editorFooter}>
                         <EditorActions onSave={handleSaveWhen} onCancel={() => closeField("when")} saving={busy("date")} />
                         {hasDate && (
-                          <Pressable onPress={handleRemoveDate} disabled={busy("date")} hitSlop={8}>
+                          <Pressable accessibilityRole="button" onPress={handleRemoveDate} disabled={busy("date")} hitSlop={8}>
                             <Text style={styles.removeLink}>Remove date</Text>
                           </Pressable>
                         )}
@@ -825,7 +837,16 @@ function EditTaskScreenContent({ route, navigation }: Props) {
                     </FieldRow>
 
                     {hasDate && (
-                      <ChoiceRow icon="hourglass-outline" label="Duration">
+                      <FieldRow
+                        icon="hourglass-outline"
+                        label="Duration"
+                        value={taskData.duration_minutes ? formatDuration(taskData.duration_minutes) : "Not set"}
+                        expanded={!!expanded.durationRow}
+                        onToggle={() => {
+                          closeField("duration");
+                          toggleField("durationRow");
+                        }}
+                      >
                         <SegmentedControl
                           compact
                           options={[
@@ -849,6 +870,7 @@ function EditTaskScreenContent({ route, navigation }: Props) {
                               return;
                             }
                             closeField("duration");
+                            closeField("durationRow");
                             chooseDuration(choice === "none" ? null : Number(choice));
                           }}
                         />
@@ -862,14 +884,21 @@ function EditTaskScreenContent({ route, navigation }: Props) {
                             />
                           </View>
                         )}
-                      </ChoiceRow>
+                      </FieldRow>
                     )}
 
-                    <ChoiceRow
+                    <FieldRow
                       icon="repeat-outline"
                       label="Repeats"
-                      summary={taskData.recurring_frequency ? describeRecurrence(taskData.recurring_frequency, taskData.recurring_detail, anchor) : undefined}
-                      last
+                      value={
+                        taskData.recurring_frequency
+                          ? describeRecurrence(taskData.recurring_frequency, taskData.recurring_detail, anchor)
+                          : "Never"
+                      }
+                      valueLines={2}
+                      expanded={!!expanded.repeatRow}
+                      onToggle={() => toggleField("repeatRow")}
+                      bordered={false}
                     >
                       <SegmentedControl
                         compact
@@ -881,7 +910,11 @@ function EditTaskScreenContent({ route, navigation }: Props) {
                           { label: "Yearly", value: "yearly" as RecurringFrequency },
                         ]}
                         value={taskData.recurring_frequency ?? NO_RECURRENCE}
-                        onChange={chooseRepeat}
+                        onChange={(choice) => {
+                          // Weekly goes on to ask which days.
+                          if (choice !== "weekly") closeField("repeatRow");
+                          chooseRepeat(choice);
+                        }}
                       />
                       {taskData.recurring_frequency === "weekly" && (
                         <View style={styles.weekdays}>
@@ -905,7 +938,7 @@ function EditTaskScreenContent({ route, navigation }: Props) {
                           })}
                         </View>
                       )}
-                    </ChoiceRow>
+                    </FieldRow>
                   </View>
 
                   <Text style={styles.sectionLabel}>Where</Text>
@@ -1004,7 +1037,7 @@ function EditTaskScreenContent({ route, navigation }: Props) {
                       // simply means low, so Low is the way to say it.
                       ...(taskData.type === "task" ? [] : [{ label: "None", value: NO_PRIORITY }]),
                       { label: "Low", value: "low" as Priority },
-                      { label: "Normal", value: "normal" as Priority },
+                      { label: PRIORITY_LABELS.normal, value: "normal" as Priority },
                       { label: "High", value: "high" as Priority },
                     ]}
                     value={priorityValue}
@@ -1039,6 +1072,8 @@ function EditTaskScreenContent({ route, navigation }: Props) {
                     onPress={handleAskSend}
                     disabled={isAsking || !askDraft.trim()}
                     style={[styles.askSendButton, (isAsking || !askDraft.trim()) && styles.buttonDisabled]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Send"
                   >
                     <Ionicons name="arrow-up" size={18} color={colors.onSurfaceInverse} />
                   </Pressable>
@@ -1081,39 +1116,6 @@ function EditTaskScreenContent({ route, navigation }: Props) {
   );
 }
 
-// A detail edited by tapping a choice: icon and label on top (with an optional
-// plain-words summary), the choices below.
-function ChoiceRow({
-  icon,
-  label,
-  summary,
-  last = false,
-  children,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  summary?: string;
-  last?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <View style={[styles.choiceRow, !last && styles.rowBorder]}>
-      <View style={styles.choiceHeader}>
-        <View style={styles.fieldIcon}>
-          <Ionicons name={icon} size={16} color={colors.textSecondary} />
-        </View>
-        <Text style={styles.choiceLabel}>{label}</Text>
-        {summary && (
-          <Text style={styles.choiceSummary} numberOfLines={1}>
-            {summary}
-          </Text>
-        )}
-      </View>
-      {children}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   sourceRow: {
     flexDirection: "row",
@@ -1123,11 +1125,11 @@ const styles = StyleSheet.create({
   },
   sourceText: {
     flex: 1,
-    fontSize: 13,
+    fontSize: type.caption,
     color: colors.textSecondary,
   },
   sourceLink: {
-    fontSize: 13,
+    fontSize: type.caption,
     fontWeight: "600",
     color: colors.accent,
   },
@@ -1148,7 +1150,7 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   saveStatus: {
-    fontSize: 13,
+    fontSize: type.caption,
     color: colors.textSecondary,
   },
   header: {
@@ -1162,18 +1164,18 @@ const styles = StyleSheet.create({
   notesDone: {
     alignSelf: "flex-end",
     backgroundColor: colors.accent,
-    borderRadius: 18,
+    borderRadius: radius.pill,
     paddingHorizontal: 22,
     paddingVertical: 8,
     marginTop: 10,
   },
   notesDoneText: {
     color: colors.onSurfaceInverse,
-    fontSize: 14,
+    fontSize: type.body,
     fontWeight: "600",
   },
   titleInput: {
-    fontSize: 24,
+    fontSize: type.heading,
     fontWeight: "700",
     color: colors.textPrimary,
     paddingVertical: 4,
@@ -1181,7 +1183,7 @@ const styles = StyleSheet.create({
   },
   typeRow: {},
   sectionLabel: {
-    fontSize: 12,
+    fontSize: type.caption,
     fontWeight: "700",
     color: colors.textSecondary,
     textTransform: "uppercase",
@@ -1191,7 +1193,7 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: 14,
+    borderRadius: radius.medium,
     borderWidth: 1,
     borderColor: colors.border,
     overflow: "hidden",
@@ -1216,13 +1218,13 @@ const styles = StyleSheet.create({
   fieldIcon: {
     width: 28,
     height: 28,
-    borderRadius: 8,
+    borderRadius: radius.small,
     backgroundColor: colors.surfaceAlt,
     alignItems: "center",
     justifyContent: "center",
   },
   fieldRowDetail: {
-    fontSize: 13,
+    fontSize: type.caption,
     lineHeight: 18,
     color: colors.textSecondary,
     marginTop: 2,
@@ -1231,11 +1233,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   fieldRowLabel: {
-    fontSize: 12,
+    fontSize: type.caption,
     color: colors.textSecondary,
   },
   fieldRowValue: {
-    fontSize: 16,
+    fontSize: type.large,
     color: colors.textPrimary,
     fontWeight: "500",
     marginTop: 1,
@@ -1250,32 +1252,10 @@ const styles = StyleSheet.create({
   },
   removeLink: {
     color: colors.danger,
-    fontSize: 14,
+    fontSize: type.body,
   },
   subEditor: {
     marginTop: 12,
-  },
-  choiceRow: {
-    paddingHorizontal: 12,
-    paddingTop: 12,
-    paddingBottom: 14,
-  },
-  choiceHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    marginBottom: 10,
-  },
-  choiceLabel: {
-    fontSize: 12,
-    color: colors.textSecondary,
-  },
-  choiceSummary: {
-    flex: 1,
-    textAlign: "right",
-    fontSize: 13,
-    fontWeight: "600",
-    color: colors.textPrimary,
   },
   weekdays: {
     flexDirection: "row",
@@ -1285,7 +1265,7 @@ const styles = StyleSheet.create({
   weekday: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
@@ -1297,7 +1277,7 @@ const styles = StyleSheet.create({
     borderColor: colors.accent,
   },
   weekdayText: {
-    fontSize: 14,
+    fontSize: type.body,
     fontWeight: "600",
     color: colors.textPrimary,
   },
@@ -1312,13 +1292,13 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   locationInput: {
-    fontSize: 16,
+    fontSize: type.large,
     fontWeight: "500",
     color: colors.textPrimary,
     paddingVertical: 6,
   },
   resolvedAddress: {
-    fontSize: 13,
+    fontSize: type.caption,
     color: colors.textSecondary,
     marginBottom: 4,
   },
@@ -1327,13 +1307,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
     backgroundColor: colors.accentSoft,
-    borderRadius: 999,
+    borderRadius: radius.pill,
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
   mapsText: {
     color: colors.accent,
-    fontSize: 13,
+    fontSize: type.caption,
     fontWeight: "600",
   },
   // The whole page is the writing area.
@@ -1342,11 +1322,11 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 14,
+    borderRadius: radius.medium,
     paddingHorizontal: 14,
     paddingTop: 12,
     paddingBottom: 12,
-    fontSize: 16,
+    fontSize: type.large,
     lineHeight: 23,
     color: colors.textPrimary,
   },
@@ -1355,12 +1335,12 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   askHint: {
-    fontSize: 13,
+    fontSize: type.caption,
     color: colors.textSecondary,
     marginBottom: 8,
   },
   askBubble: {
-    borderRadius: 16,
+    borderRadius: radius.medium,
     paddingHorizontal: 14,
     paddingVertical: 10,
     marginBottom: 8,
@@ -1376,11 +1356,11 @@ const styles = StyleSheet.create({
   },
   askBubbleTextAssistant: {
     color: colors.textPrimary,
-    fontSize: 14,
+    fontSize: type.body,
   },
   askBubbleTextUser: {
     color: colors.onSurfaceInverse,
-    fontSize: 14,
+    fontSize: type.body,
   },
   askInputBar: {
     flexDirection: "row",
@@ -1394,10 +1374,10 @@ const styles = StyleSheet.create({
   askInput: {
     flex: 1,
     backgroundColor: colors.background,
-    borderRadius: 20,
+    borderRadius: radius.large,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    fontSize: 16,
+    fontSize: type.large,
     maxHeight: 100,
     marginRight: 10,
     color: colors.textPrimary,
@@ -1405,7 +1385,7 @@ const styles = StyleSheet.create({
   askSendButton: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: radius.pill,
     backgroundColor: colors.accent,
     alignItems: "center",
     justifyContent: "center",

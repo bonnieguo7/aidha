@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { cadenceLabel, progressLabel, streakLabel } from "../lib/habits";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 import type { HabitStatus } from "../lib/useHabits";
 
 // One habit: a check-in button, its name, this period's progress and its
@@ -55,7 +55,7 @@ export default function HabitRowItem({
           progress.target > 1 && <Ionicons name="add" size={18} color={colors.success} />
         )}
       </Pressable>
-      <Pressable style={({ pressed }) => [styles.body, pressed && styles.pressed]} onPress={onPress}>
+      <Pressable accessibilityRole="button" style={({ pressed }) => [styles.body, pressed && styles.pressed]} onPress={onPress}>
         <Text style={[styles.title, progress.met && styles.titleDone]} numberOfLines={2}>
           {habit.title}
         </Text>
@@ -79,7 +79,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: colors.surface,
-    borderRadius: 16,
+    borderRadius: radius.medium,
     borderWidth: 1,
     borderColor: colors.border,
     paddingVertical: 12,
@@ -89,7 +89,7 @@ const styles = StyleSheet.create({
   check: {
     width: 34,
     height: 34,
-    borderRadius: 17,
+    borderRadius: radius.pill,
     borderWidth: 2,
     borderColor: colors.success,
     alignItems: "center",
@@ -106,7 +106,7 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   title: {
-    fontSize: 16,
+    fontSize: type.large,
     fontWeight: "600",
     color: colors.textPrimary,
   },
@@ -114,7 +114,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   details: {
-    fontSize: 13,
+    fontSize: type.caption,
     color: colors.textSecondary,
     marginTop: 2,
   },
@@ -126,7 +126,7 @@ const styles = StyleSheet.create({
   dot: {
     width: 7,
     height: 7,
-    borderRadius: 4,
+    borderRadius: radius.pill,
     backgroundColor: colors.successSoft,
   },
   dotDone: {

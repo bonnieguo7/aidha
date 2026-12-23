@@ -6,7 +6,7 @@ import { getDayBounds } from "../lib/dayLayout";
 import { withoutDuplicates } from "../lib/externalEvents";
 import { useExternalEvents } from "../lib/useExternalEvents";
 import { supabase } from "../lib/supabase";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 import type { TaskRow } from "../types/task";
 import DayTimeline from "./DayTimeline";
 
@@ -122,7 +122,7 @@ export default function DayView({
     <View style={styles.container}>
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <Pressable onPress={() => shiftDay(-1)} hitSlop={10} accessibilityLabel="Previous day">
+          <Pressable onPress={() => shiftDay(-1)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Previous day">
             <Ionicons name="chevron-back" size={22} color={colors.textSecondary} />
           </Pressable>
         </View>
@@ -137,11 +137,11 @@ export default function DayView({
 
         <View style={styles.headerRight}>
           {!isToday && (
-            <Pressable onPress={() => goToDay(startOfToday())} style={styles.todayPill} hitSlop={6}>
+            <Pressable onPress={() => goToDay(startOfToday())} style={styles.todayPill} hitSlop={6} accessibilityRole="button">
               <Text style={styles.todayPillText}>Today</Text>
             </Pressable>
           )}
-          <Pressable onPress={() => shiftDay(1)} hitSlop={10} accessibilityLabel="Next day">
+          <Pressable onPress={() => shiftDay(1)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Next day">
             <Ionicons name="chevron-forward" size={22} color={colors.textSecondary} />
           </Pressable>
         </View>
@@ -198,30 +198,30 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   dateLabel: {
-    fontSize: 11,
+    fontSize: type.caption,
     fontWeight: "600",
     letterSpacing: 0.8,
     color: colors.textSecondary,
   },
   title: {
-    fontSize: 24,
+    fontSize: type.heading,
     fontWeight: "700",
     color: colors.textPrimary,
   },
   summary: {
-    fontSize: 12,
+    fontSize: type.caption,
     color: colors.textSecondary,
     marginTop: 2,
   },
   todayPill: {
     backgroundColor: colors.accentSoft,
-    borderRadius: 12,
+    borderRadius: radius.pill,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
   todayPillText: {
     color: colors.accent,
-    fontSize: 12,
+    fontSize: type.caption,
     fontWeight: "600",
   },
   error: {

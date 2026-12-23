@@ -10,7 +10,7 @@ import {
   type CalendarAccess,
   type DeviceCalendar,
 } from "../lib/deviceCalendar";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 
 // Profile's calendar settings: connect the phone's calendars, then choose which
 // ones show in Aidha. The list stays folded away once set up.
@@ -103,18 +103,18 @@ export default function CalendarsCard() {
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
-    borderRadius: 16,
+    borderRadius: radius.medium,
     borderWidth: 1,
     borderColor: colors.border,
     padding: 14,
   },
   title: {
-    fontSize: 16,
+    fontSize: type.large,
     fontWeight: "700",
     color: colors.textPrimary,
   },
   subtitle: {
-    fontSize: 13,
+    fontSize: type.caption,
     lineHeight: 18,
     color: colors.textSecondary,
     marginTop: 2,
@@ -122,14 +122,14 @@ const styles = StyleSheet.create({
   button: {
     alignSelf: "flex-start",
     backgroundColor: colors.accent,
-    borderRadius: 18,
+    borderRadius: radius.pill,
     paddingHorizontal: 16,
     paddingVertical: 9,
     marginTop: 12,
   },
   buttonText: {
     color: colors.onSurfaceInverse,
-    fontSize: 14,
+    fontSize: type.body,
     fontWeight: "600",
   },
   line: {
@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
   },
   lineLabel: {
     flex: 1,
-    fontSize: 14,
+    fontSize: type.body,
     fontWeight: "500",
     color: colors.textPrimary,
   },
@@ -155,17 +155,17 @@ const styles = StyleSheet.create({
   swatch: {
     width: 10,
     height: 10,
-    borderRadius: 5,
+    borderRadius: radius.pill,
   },
   flex: {
     flex: 1,
   },
   calendarTitle: {
-    fontSize: 15,
+    fontSize: type.body,
     color: colors.textPrimary,
   },
   account: {
-    fontSize: 12,
+    fontSize: type.caption,
     color: colors.textMuted,
   },
 });

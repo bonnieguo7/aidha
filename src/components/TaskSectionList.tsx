@@ -17,6 +17,7 @@ import CalendarMonthView, { dateKey } from "./CalendarMonthView";
 import DayView from "./DayView";
 import CompleteCircle from "./CompleteCircle";
 import ExternalEventRow from "./ExternalEventRow";
+import ViewSwitch from "./ViewSwitch";
 import { archivePastEvents } from "../lib/autoArchivePastEvents";
 import { coveredDays, eventsOnDay, withoutDuplicates } from "../lib/externalEvents";
 import { useExternalEvents } from "../lib/useExternalEvents";
@@ -28,11 +29,13 @@ import { openInMaps } from "../lib/maps";
 import { cancelNotification } from "../lib/notifications";
 import { refreshUpcomingDepartures } from "../lib/refreshUpcomingDepartures";
 import { supabase } from "../lib/supabase";
-import { colors } from "../lib/theme";
+import { groupDoneTasks, groupOpenTasks } from "../lib/taskSections";
+import { colors, radius, type } from "../lib/theme";
 import { configureRemovalAnimation, useCompleteAnimation } from "../lib/useCompleteAnimation";
-import type { RecurringFrequency, TaskRow, TaskType } from "../types/task";
+import type { TaskRow, TaskType } from "../types/task";
 
 interface Section {
+  key: string;
   title: string;
   data: TaskRow[];
 }
@@ -50,14 +53,8 @@ interface Props {
   // the Today screen's calendar shortcut - rather than the default Tasks/List.
   initialViewMode?: TaskType;
   initialEventView?: EventView;
+  onAddTask: () => void;
 }
-
-const FREQUENCY_RANK: Record<RecurringFrequency, number> = {
-  daily: 0,
-  weekly: 1,
-  monthly: 2,
-  yearly: 3,
-};
 
 function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
@@ -76,46 +73,29 @@ function formatDatetime(iso: string | null): string {
   });
 }
 
+function formatTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
 function formatShortDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
-// Tasks split into "Once" vs "Recurring" (the thing that matters for a to-do);
-// events stay split by whether they have a date (the thing that matters for
-// something you have to physically attend).
-function buildSections(rows: TaskRow[], viewMode: TaskType): Section[] {
+// Tasks are grouped by when they need doing; events by whether they have a date
+// (the thing that matters for something you have to physically attend).
+function buildSections(rows: TaskRow[], viewMode: TaskType, completed: boolean): Section[] {
   const filtered = rows.filter((t) => t.type === viewMode);
-
-  if (viewMode === "task") {
-    const once = filtered.filter((t) => !t.recurring_frequency);
-    const recurring = filtered.filter((t) => t.recurring_frequency);
-
-    once.sort((a, b) => {
-      if (a.datetime && b.datetime) return a.datetime < b.datetime ? -1 : 1;
-      if (a.datetime) return -1;
-      if (b.datetime) return 1;
-      return 0;
-    });
-    recurring.sort((a, b) => {
-      const rankDiff = FREQUENCY_RANK[a.recurring_frequency!] - FREQUENCY_RANK[b.recurring_frequency!];
-      return rankDiff !== 0 ? rankDiff : a.title.localeCompare(b.title);
-    });
-
-    const sections: Section[] = [];
-    if (once.length > 0) sections.push({ title: "Once", data: once });
-    if (recurring.length > 0) sections.push({ title: "Recurring", data: recurring });
-    return sections;
-  }
+  if (viewMode === "task") return completed ? groupDoneTasks(filtered) : groupOpenTasks(filtered, new Date());
 
   const withDate = filtered.filter((t) => t.datetime);
   const withoutDate = filtered.filter((t) => !t.datetime);
   withDate.sort((a, b) => (a.datetime! < b.datetime! ? -1 : 1));
 
   const sections: Section[] = [];
-  if (withDate.length > 0) sections.push({ title: "Has a date", data: withDate });
-  if (withoutDate.length > 0) sections.push({ title: "No date", data: withoutDate });
+  if (withDate.length > 0) sections.push({ key: "dated", title: completed ? "Past" : "Upcoming", data: withDate });
+  if (withoutDate.length > 0) sections.push({ key: "undated", title: "No date", data: withoutDate });
   return sections;
 }
 
@@ -124,17 +104,26 @@ export default function TaskSectionList({
   onSelectTask,
   initialViewMode,
   initialEventView,
+  onAddTask,
 }: Props) {
   const { recordCompletion, recordUncompletion, undoCount } = useAccomplishments();
   const [viewMode, setViewMode] = useState<TaskType>(initialViewMode ?? "task");
-  const [eventView, setEventView] = useState<EventView>(initialEventView ?? "list");
+  const [eventView, setEventView] = useState<EventView>(initialEventView ?? "calendar");
+
+  // Bumped to start the day view over on another day.
+  const [dayViewKey, setDayViewKey] = useState(0);
 
   // The lazy initializers above only cover the very first mount - React
   // Navigation keeps this screen mounted between tab visits, so a later
   // navigation here with new initial-view props needs its own effect to take.
   useEffect(() => {
     if (initialViewMode) setViewMode(initialViewMode);
-    if (initialEventView) setEventView(initialEventView);
+    if (initialEventView) {
+      setEventView(initialEventView);
+      // The shortcut means today, whatever day was open here last.
+      goToDate(new Date());
+      setDayViewKey((key) => key + 1);
+    }
   }, [initialViewMode, initialEventView]);
 
   // The Archive has no day view; switching to it from there shows its calendar.
@@ -154,7 +143,7 @@ export default function TaskSectionList({
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const sections = useMemo(() => buildSections(allTasks, viewMode), [allTasks, viewMode]);
+  const sections = useMemo(() => buildSections(allTasks, viewMode, completed), [allTasks, viewMode, completed]);
 
   // The Archive tab's calendar still shows only archived events (its own
   // is_completed-filtered allTasks); the Tasks tab's calendar shows every
@@ -202,6 +191,12 @@ export default function TaskSectionList({
       .filter((t) => t.type === "event" && t.datetime && dateKey(new Date(t.datetime)) === key)
       .sort((a, b) => (a.datetime! < b.datetime! ? -1 : 1));
   }, [calendarSource, selectedDate]);
+
+  // Moves the picked day, and the month grid along with it.
+  function goToDate(date: Date) {
+    setSelectedDate(date);
+    setVisibleMonth(new Date(date.getFullYear(), date.getMonth(), 1));
+  }
 
   // Swiping/tapping to a different month leaves the old selected day showing an
   // agenda for a day you can no longer see - jump to "today" if it's back in
@@ -339,11 +334,12 @@ export default function TaskSectionList({
     removeTask(item.id);
   }
 
-  function renderTaskRow(item: TaskRow) {
+  function renderTaskRow(item: TaskRow, sectionKey?: string) {
     return (
       <TaskListRow
         item={item}
         viewMode={viewMode}
+        sectionKey={sectionKey}
         completed={completed}
         onSelect={() => onSelectTask(item)}
         onToggleComplete={() => handleToggleComplete(item)}
@@ -358,55 +354,37 @@ export default function TaskSectionList({
 
   return (
     <View style={styles.container}>
-      <View style={styles.tabRow}>
-        <Pressable
-          onPress={() => setViewMode("task")}
-          style={[styles.tab, viewMode === "task" && styles.tabActive]}
-        >
-          <Text style={[styles.tabText, viewMode === "task" && styles.tabTextActive]}>Tasks</Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setViewMode("event")}
-          style={[styles.tab, viewMode === "event" && styles.tabActive]}
-        >
-          <Text style={[styles.tabText, viewMode === "event" && styles.tabTextActive]}>Events</Text>
-        </Pressable>
-
+      <View style={styles.switches}>
+        <ViewSwitch
+          options={[
+            { label: "Tasks", value: "task" as TaskType },
+            { label: completed ? "Events" : "Calendar", value: "event" as TaskType },
+          ]}
+          value={viewMode}
+          onChange={setViewMode}
+        />
+        {viewMode === "event" && (
+          <ViewSwitch
+            compact
+            options={[
+              { label: "Month", value: "calendar" as EventView },
+              // The Archive has no day view.
+              ...(completed ? [] : [{ label: "Day", value: "day" as EventView }]),
+              { label: "List", value: "list" as EventView },
+            ]}
+            value={eventView}
+            onChange={setEventView}
+          />
+        )}
       </View>
-
-      {viewMode === "event" && (
-        <View style={styles.subTabRow}>
-          <Pressable
-            onPress={() => setEventView("list")}
-            style={[styles.subTab, eventView === "list" && styles.subTabActive]}
-          >
-            <Text style={[styles.subTabText, eventView === "list" && styles.subTabTextActive]}>List</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setEventView("calendar")}
-            style={[styles.subTab, eventView === "calendar" && styles.subTabActive]}
-          >
-            <Text style={[styles.subTabText, eventView === "calendar" && styles.subTabTextActive]}>
-              Calendar
-            </Text>
-          </Pressable>
-          {!completed && (
-            <Pressable
-              onPress={() => setEventView("day")}
-              style={[styles.subTab, eventView === "day" && styles.subTabActive]}
-            >
-              <Text style={[styles.subTabText, eventView === "day" && styles.subTabTextActive]}>Day</Text>
-            </Pressable>
-          )}
-        </View>
-      )}
 
       {showDay ? (
         // Mounted fresh each time this view opens, so it starts on the day
         // picked in the calendar; stepping days moves the calendar along too.
         <DayView
+          key={dayViewKey}
           initialDate={selectedDate}
-          onDateChange={setSelectedDate}
+          onDateChange={goToDate}
           onOpenTask={onSelectTask}
         />
       ) : isLoading ? (
@@ -442,19 +420,6 @@ export default function TaskSectionList({
               <Text style={styles.agendaLabel}>
                 {selectedDate.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
               </Text>
-              {!completed && (
-                <Pressable
-                  onPress={() => setEventView("day")}
-                  style={styles.dayViewButton}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Open the day view for ${selectedDate.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}`}
-                >
-                  <Ionicons name="time-outline" size={14} color={colors.accent} />
-                  <Text style={styles.dayViewText}>Day view</Text>
-                  <Ionicons name="chevron-forward" size={14} color={colors.accent} />
-                </Pressable>
-              )}
             </View>
             {selectedDateEvents.length === 0 && selectedExternal.length === 0 ? (
               <Text style={styles.agendaEmptyText}>No events this day.</Text>
@@ -473,6 +438,12 @@ export default function TaskSectionList({
       ) : sections.length === 0 && !(viewMode === "event" && upcomingExternal.length > 0) ? (
         <View style={styles.centered}>
           <Text style={styles.emptyText}>{emptyText}</Text>
+          {!completed && (
+            <Pressable onPress={onAddTask} style={styles.emptyButton} accessibilityRole="button">
+              <Ionicons name="add" size={18} color={colors.onSurfaceInverse} />
+              <Text style={styles.emptyButtonText}>{viewMode === "task" ? "Add a task" : "Add an event"}</Text>
+            </Pressable>
+          )}
         </View>
       ) : (
         <SectionList
@@ -483,9 +454,10 @@ export default function TaskSectionList({
             <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.accent} />
           }
           renderSectionHeader={({ section }) => (
-            <Text style={styles.sectionHeader}>{section.title}</Text>
+            <Text style={[styles.sectionHeader, section.key === "overdue" && styles.overdue]}>{section.title}</Text>
           )}
-          renderItem={({ item }) => renderTaskRow(item)}
+          stickySectionHeadersEnabled={false}
+          renderItem={({ item, section }) => renderTaskRow(item, section.key)}
           ListFooterComponent={
             viewMode === "event" && upcomingExternal.length > 0 ? (
               <View>
@@ -517,6 +489,7 @@ export default function TaskSectionList({
 function TaskListRow({
   item,
   viewMode,
+  sectionKey,
   completed,
   onSelect,
   onToggleComplete,
@@ -524,6 +497,7 @@ function TaskListRow({
 }: {
   item: TaskRow;
   viewMode: TaskType;
+  sectionKey?: string;
   completed: boolean;
   onSelect: () => void;
   onToggleComplete: () => Promise<boolean>;
@@ -531,14 +505,10 @@ function TaskListRow({
 }) {
   const { animatedStyle, playComplete, isCompleting } = useCompleteAnimation();
 
+  // When it's due (or was finished), as briefly as its section allows.
+  const metaIso = completed ? item.completed_at : item.datetime;
   const metaText =
-    viewMode === "task"
-      ? item.recurring_frequency
-        ? capitalize(item.recurring_frequency)
-        : item.datetime
-          ? formatShortDate(item.datetime)
-          : null
-      : null;
+    viewMode === "task" && metaIso ? (sectionKey === "today" ? formatTime(metaIso) : formatShortDate(metaIso)) : null;
 
   // Events archive themselves once their time passes (see loadTasks) rather
   // than being manually checked off - so the checkbox only makes sense for
@@ -573,8 +543,12 @@ function TaskListRow({
           {viewMode === "event" && item.datetime && (
             <Text style={styles.rowSubtitle}>{formatDatetime(item.datetime)}</Text>
           )}
+          {viewMode === "task" && item.recurring_frequency && (
+            <Text style={styles.rowSubtitle}>{capitalize(item.recurring_frequency)}</Text>
+          )}
           {item.location_raw_text && (
             <Pressable
+              accessibilityRole="button"
               onPress={() => openInMaps(item.resolved_address ?? item.location_raw_text!)}
               hitSlop={6}
               style={styles.locationRow}
@@ -584,7 +558,7 @@ function TaskListRow({
             </Pressable>
           )}
         </View>
-        {metaText && <Text style={styles.metaText}>{metaText}</Text>}
+        {metaText && <Text style={[styles.metaText, sectionKey === "overdue" && styles.overdue]}>{metaText}</Text>}
         <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
       </Pressable>
     </Animated.View>
@@ -596,38 +570,10 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
-  tabRow: {
-    flexDirection: "row",
-    backgroundColor: colors.surfaceAlt,
-    borderRadius: 999,
-    padding: 4,
-    marginHorizontal: 16,
-    marginTop: 12,
-    marginBottom: 4,
-  },
-  tab: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 999,
-    alignItems: "center",
-  },
-  tabActive: {
-    backgroundColor: colors.surface,
-    borderWidth: 1.5,
-    borderColor: colors.accent,
-  },
-  tabText: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: colors.textSecondary,
-  },
-  tabTextActive: {
-    color: colors.textPrimary,
-  },
-  subTabRow: {
-    flexDirection: "row",
+  switches: {
     gap: 8,
     marginHorizontal: 16,
+    marginTop: 12,
     marginBottom: 8,
   },
   calendarContainer: {
@@ -640,30 +586,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  subTab: {
-    flex: 1,
-    alignItems: "center",
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  subTabActive: {
-    backgroundColor: colors.accent,
-    borderColor: colors.accent,
-  },
-  subTabText: {
-    fontSize: 13,
-    fontWeight: "500",
-    color: colors.textPrimary,
-  },
-  subTabTextActive: {
-    color: colors.onSurfaceInverse,
-    fontWeight: "600",
-  },
   externalDay: {
-    fontSize: 12,
+    fontSize: type.caption,
     color: colors.textSecondary,
     marginBottom: 4,
   },
@@ -676,28 +600,14 @@ const styles = StyleSheet.create({
   },
   agendaLabel: {
     flexShrink: 1,
-    fontSize: 11,
+    fontSize: type.caption,
     fontWeight: "700",
     color: colors.textSecondary,
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
-  dayViewButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: colors.accentSoft,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  dayViewText: {
-    color: colors.accent,
-    fontSize: 13,
-    fontWeight: "600",
-  },
   agendaEmptyText: {
-    fontSize: 14,
+    fontSize: type.body,
     color: colors.textSecondary,
   },
   list: {
@@ -721,10 +631,28 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     color: colors.textSecondary,
-    fontSize: 16,
+    fontSize: type.large,
+  },
+  emptyButton: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: colors.accent,
+    borderRadius: radius.pill,
+    paddingHorizontal: 20,
+    marginTop: 16,
+  },
+  emptyButtonText: {
+    color: colors.onSurfaceInverse,
+    fontSize: type.body,
+    fontWeight: "600",
+  },
+  overdue: {
+    color: colors.warning,
   },
   sectionHeader: {
-    fontSize: 13,
+    fontSize: type.caption,
     fontWeight: "700",
     color: colors.textSecondary,
     textTransform: "uppercase",
@@ -735,7 +663,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: colors.surface,
-    borderRadius: 10,
+    borderRadius: radius.small,
     marginBottom: 8,
     borderWidth: 1,
     borderColor: colors.border,
@@ -762,7 +690,7 @@ const styles = StyleSheet.create({
     marginRight: 4,
   },
   rowTitle: {
-    fontSize: 15,
+    fontSize: type.body,
     fontWeight: "600",
     color: colors.textPrimary,
   },
@@ -771,7 +699,7 @@ const styles = StyleSheet.create({
     textDecorationLine: "line-through",
   },
   rowSubtitle: {
-    fontSize: 13,
+    fontSize: type.caption,
     color: colors.textSecondary,
     marginTop: 2,
   },
@@ -782,11 +710,11 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   rowSubtitleLink: {
-    fontSize: 13,
+    fontSize: type.caption,
     color: colors.accent,
   },
   metaText: {
-    fontSize: 13,
+    fontSize: type.caption,
     color: colors.textSecondary,
   },
 });

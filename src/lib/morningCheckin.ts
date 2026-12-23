@@ -106,9 +106,14 @@ export function toDigestHabits(habits: HabitRow[], checkins: HabitCheckin[]): Di
   }));
 }
 
+export function greetingFor(now: Date): string {
+  if (now.getHours() < 12) return "Good morning! ☀️";
+  return now.getHours() < 17 ? "Good afternoon!" : "Good evening!";
+}
+
 // What the morning message would say if it were written right now, built on the
 // phone with the same code the server uses. Null if anything fails to load.
-export async function previewMorningMessage(): Promise<string | null> {
+export async function previewMorningMessage(greeting?: string): Promise<string | null> {
   const now = new Date();
   const since = new Date(now.getFullYear() - 1, now.getMonth(), 1);
   const [tasks, habits, checkins] = await Promise.all([
@@ -128,6 +133,7 @@ export async function previewMorningMessage(): Promise<string | null> {
   const uncopied = google.filter((e) => !copied.has(e.id));
   return composeMorningMessage({
     today,
+    greeting,
     items: [...items, ...calendarDigestItems(uncopied, today, (iso) => local(iso) ?? "", items)],
     habits: toDigestHabits(habits.data, checkins),
   });

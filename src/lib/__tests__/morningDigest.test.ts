@@ -64,6 +64,12 @@ describe("composeMorningMessage", () => {
     );
   });
 
+  it("can open with another greeting, for a summary asked for later on", () => {
+    expect(composeMorningMessage({ today: TODAY, items: [], habits: [], greeting: "Good evening!" })).toMatch(
+      /^Good evening! Here's Thursday, December 3\./
+    );
+  });
+
   it("says so on an empty day, and leaves habits out when there are none", () => {
     expect(composeMorningMessage({ today: TODAY, items: [], habits: [] })).toBe(
       "Good morning! ☀️ Here's Thursday, December 3.\n\n📅 Nothing on your calendar today.\n\n✅ No tasks due today."

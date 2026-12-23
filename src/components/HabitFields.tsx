@@ -7,7 +7,7 @@ import { cadenceLabel, finalizeHabit, formatReminderTime, MAX_TARGET } from "../
 import { fetchCheckinSettings } from "../lib/morningCheckin";
 import { notesPreview } from "../lib/notes";
 import { ensureNotificationPermission } from "../lib/notifications";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 import type { HabitCadence, HabitDraft } from "../types/habit";
 
 const DEFAULT_REMINDER = "20:00";
@@ -166,7 +166,7 @@ export default function HabitFields({
         <View style={styles.reminderActions}>
           <EditorActions onSave={saveReminder} onCancel={() => setExpanded(null)} saving={saving} />
           {habit.reminder_time && (
-            <Pressable onPress={() => save({ reminder_time: null })} disabled={saving} hitSlop={8}>
+            <Pressable accessibilityRole="button" onPress={() => save({ reminder_time: null })} disabled={saving} hitSlop={8}>
               <Text style={styles.removeLink}>Turn off</Text>
             </Pressable>
           )}
@@ -207,7 +207,7 @@ const styles = StyleSheet.create({
   stepperButton: {
     width: 34,
     height: 34,
-    borderRadius: 17,
+    borderRadius: radius.pill,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
@@ -215,7 +215,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   stepperText: {
-    fontSize: 15,
+    fontSize: type.body,
     fontWeight: "600",
     color: colors.textPrimary,
     minWidth: 130,
@@ -225,13 +225,13 @@ const styles = StyleSheet.create({
     opacity: 0.4,
   },
   paused: {
-    fontSize: 13,
+    fontSize: type.caption,
     fontWeight: "600",
     color: colors.warning,
     marginBottom: 6,
   },
   hint: {
-    fontSize: 13,
+    fontSize: type.caption,
     color: colors.textSecondary,
     marginBottom: 6,
   },
@@ -242,6 +242,6 @@ const styles = StyleSheet.create({
   },
   removeLink: {
     color: colors.danger,
-    fontSize: 14,
+    fontSize: type.body,
   },
 });

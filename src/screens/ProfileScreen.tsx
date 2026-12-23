@@ -11,7 +11,7 @@ import { monthlyCounts, weeklyCounts, type PeriodCount } from "../lib/accomplish
 import { useAuth } from "../lib/AuthContext";
 import { confirmSignOut } from "../lib/confirmDelete";
 import { countUndatedCompletions, fetchCompletionTimes } from "../lib/fetchAccomplishments";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 import type { TasksStackParamList } from "../navigation/types";
 
 type Props = NativeStackScreenProps<TasksStackParamList, "ProfileHome">;
@@ -292,7 +292,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: colors.surface,
-    borderRadius: 16,
+    borderRadius: radius.medium,
     borderWidth: 1,
     borderColor: colors.border,
     padding: 14,
@@ -300,7 +300,7 @@ const styles = StyleSheet.create({
   avatar: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: radius.pill,
     backgroundColor: colors.accentSoft,
     alignItems: "center",
     justifyContent: "center",
@@ -310,11 +310,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   signedInAs: {
-    fontSize: 12,
+    fontSize: type.caption,
     color: colors.textSecondary,
   },
   email: {
-    fontSize: 16,
+    fontSize: type.large,
     fontWeight: "600",
     color: colors.textPrimary,
     marginTop: 2,
@@ -323,7 +323,7 @@ const styles = StyleSheet.create({
     height: 10,
   },
   sectionTitle: {
-    fontSize: 13,
+    fontSize: type.caption,
     fontWeight: "700",
     letterSpacing: 0.6,
     textTransform: "uppercase",
@@ -336,7 +336,7 @@ const styles = StyleSheet.create({
   },
   error: {
     color: colors.danger,
-    fontSize: 14,
+    fontSize: type.body,
     marginBottom: 12,
   },
   tiles: {
@@ -346,14 +346,14 @@ const styles = StyleSheet.create({
   tile: {
     flex: 1,
     backgroundColor: colors.surface,
-    borderRadius: 16,
+    borderRadius: radius.medium,
     borderWidth: 1,
     borderColor: colors.border,
     paddingVertical: 14,
     paddingHorizontal: 16,
   },
   tileValue: {
-    fontSize: 32,
+    fontSize: type.heading,
     fontWeight: "800",
     color: colors.textPrimary,
     fontVariant: ["tabular-nums"],
@@ -365,7 +365,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   tileLabel: {
-    fontSize: 13,
+    fontSize: type.caption,
     color: colors.textSecondary,
   },
   pressed: {
@@ -373,7 +373,7 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: 16,
+    borderRadius: radius.medium,
     borderWidth: 1,
     borderColor: colors.border,
     padding: 16,
@@ -393,17 +393,17 @@ const styles = StyleSheet.create({
     paddingTop: 2,
   },
   seeTasksText: {
-    fontSize: 14,
+    fontSize: type.body,
     fontWeight: "600",
     color: colors.accent,
   },
   cardTitle: {
-    fontSize: 16,
+    fontSize: type.large,
     fontWeight: "700",
     color: colors.textPrimary,
   },
   readout: {
-    fontSize: 13,
+    fontSize: type.caption,
     color: colors.textSecondary,
     marginTop: 2,
   },
@@ -417,12 +417,12 @@ const styles = StyleSheet.create({
     marginTop: 28,
   },
   signOutText: {
-    fontSize: 15,
+    fontSize: type.body,
     fontWeight: "600",
     color: colors.danger,
   },
   footnote: {
-    fontSize: 12,
+    fontSize: type.caption,
     color: colors.textMuted,
     marginTop: 16,
     lineHeight: 17,

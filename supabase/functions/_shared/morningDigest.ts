@@ -34,6 +34,8 @@ export interface DigestInput {
   // Only items not yet completed.
   items: DigestItem[];
   habits: DigestHabit[];
+  // How it opens; the app says something else when it's asked for later in the day.
+  greeting?: string;
 }
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -140,9 +142,9 @@ function eventLine(item: DigestItem, today: string): string {
   return `${item.allDay ? "All day:" : formatClock(item.when!)} ${item.title}${where}${leave}`;
 }
 
-export function composeMorningMessage({ today, items, habits }: DigestInput): string {
+export function composeMorningMessage({ today, items, habits, greeting = "Good morning! ☀️" }: DigestInput): string {
   const date = new Date(dayNumber(today));
-  const parts = [`Good morning! ☀️ Here's ${WEEKDAYS[date.getUTCDay()]}, ${MONTHS[date.getUTCMonth()]} ${date.getUTCDate()}.`];
+  const parts = [`${greeting} Here's ${WEEKDAYS[date.getUTCDay()]}, ${MONTHS[date.getUTCMonth()]} ${date.getUTCDate()}.`];
 
   const events = items.filter((i) => i.type === "event" && i.when?.startsWith(today)).sort(byWhen);
   parts.push(

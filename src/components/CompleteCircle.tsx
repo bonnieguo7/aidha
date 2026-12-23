@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
-import { colors } from "../lib/theme";
+import { colors, radius } from "../lib/theme";
 
 // The one control for ticking off a task: an empty circle while it's open, a
 // filled one with a checkmark once it's done.
@@ -49,7 +49,7 @@ const styles = StyleSheet.create({
   circle: {
     width: 26,
     height: 26,
-    borderRadius: 13,
+    borderRadius: radius.pill,
     borderWidth: 2,
     borderColor: colors.textSecondary,
     alignItems: "center",

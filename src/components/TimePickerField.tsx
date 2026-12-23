@@ -1,6 +1,6 @@
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Platform, Pressable, StyleSheet, Text } from "react-native";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 
 function pad(n: number): string {
   return n.toString().padStart(2, "0");
@@ -33,6 +33,7 @@ export default function TimePickerField({
   if (Platform.OS === "android") {
     return (
       <Pressable
+        accessibilityRole="button"
         style={timePickerFieldStyles.androidTrigger}
         onPress={() =>
           DateTimePickerAndroid.open({
@@ -70,13 +71,13 @@ const timePickerFieldStyles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.accent,
-    borderRadius: 10,
+    borderRadius: radius.small,
     paddingHorizontal: 12,
     paddingVertical: 10,
     alignItems: "center",
   },
   androidTriggerText: {
-    fontSize: 16,
+    fontSize: type.large,
     fontWeight: "600",
     color: colors.textPrimary,
   },

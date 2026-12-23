@@ -27,7 +27,7 @@ import { findPlace, shouldResolvePlace, withPlace, type PlaceMatch } from "../li
 import { updateDepartureForTask } from "../lib/scheduleDeparture";
 import { supabase } from "../lib/supabase";
 import { syncDueNotification } from "../lib/syncDueNotification";
-import { colors } from "../lib/theme";
+import { colors, radius, type } from "../lib/theme";
 import type { ConversationTurn, ParsedTask, ParseTaskResponse, TaskRow } from "../types/task";
 import ChangesCard from "../components/ChangesCard";
 import ChatSummary from "../components/ChatSummary";
@@ -401,10 +401,11 @@ export default function NewTaskScreen() {
         </ScrollView>
 
         <View style={styles.manualActionsBar}>
-          <Pressable onPress={resetScreen} disabled={isSaving} hitSlop={8}>
+          <Pressable accessibilityRole="button" onPress={resetScreen} disabled={isSaving} hitSlop={8}>
             <Text style={styles.secondaryButtonText}>Cancel</Text>
           </Pressable>
           <Pressable
+            accessibilityRole="button"
             onPress={handleSaveManual}
             disabled={isSaving || !canSaveManualTask(manualTask)}
             style={[
@@ -438,7 +439,9 @@ export default function NewTaskScreen() {
           if (messages.length > 0) chatScroll.current?.scrollToEnd({ animated: true });
         }}
       >
-        {showCheckIn ? <CheckInPanel key={summaryToken} /> : <ChatSummary reloadToken={summaryToken} />}
+        {showCheckIn ? <CheckInPanel key={summaryToken} /> : (
+          <ChatSummary key={params?.at} reloadToken={summaryToken} startOpen={params?.open === "debrief"} />
+        )}
 
         <AssistantBubble>
           <Text style={styles.bubbleTextAssistant}>{OPENING_QUESTION}</Text>
@@ -446,12 +449,13 @@ export default function NewTaskScreen() {
 
         {messages.length === 0 && !result && !isSending && (
           <>
-            <Pressable onPress={() => setIsManual(true)} style={styles.manualEntry} hitSlop={8}>
+            <Pressable accessibilityRole="button" onPress={() => setIsManual(true)} style={styles.manualEntry} hitSlop={8}>
               <Ionicons name="create-outline" size={16} color={colors.accent} />
               <Text style={styles.manualEntryText}>Or fill in the details yourself</Text>
             </Pressable>
             {/* Habits have their own tab, so the chat stays about tasks and events. */}
             <Pressable
+              accessibilityRole="button"
               onPress={() => navigation.navigate("Habits", { screen: "NewHabit", initial: false })}
               style={styles.habitHint}
               hitSlop={8}
@@ -596,7 +600,7 @@ export default function NewTaskScreen() {
           <View style={[styles.inputBar, showSuggestions && styles.inputBarUnderSuggestions]}>
             <TextInput
               style={styles.replyInput}
-              placeholder={suggestions.length > 0 ? "Or type your own..." : "Reply..."}
+              placeholder={suggestions.length > 0 ? "Or type your own..." : messages.length === 0 ? "e.g. Dentist Friday at 3" : "Reply..."}
               placeholderTextColor={colors.textMuted}
               value={draft}
               onChangeText={setDraft}
@@ -628,7 +632,7 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
   },
   bubble: {
-    borderRadius: 20,
+    borderRadius: radius.large,
     paddingHorizontal: 16,
     paddingVertical: 12,
     marginBottom: 10,
@@ -646,13 +650,13 @@ const styles = StyleSheet.create({
   },
   bubbleTextAssistant: {
     color: colors.textPrimary,
-    fontSize: 16,
-    lineHeight: 21,
+    fontSize: type.large,
+    lineHeight: 23,
   },
   bubbleTextUser: {
     color: colors.onSurfaceInverse,
-    fontSize: 16,
-    lineHeight: 21,
+    fontSize: type.large,
+    lineHeight: 23,
   },
   resultSection: {
     marginBottom: 10,
@@ -678,7 +682,7 @@ const styles = StyleSheet.create({
   cardActionButton: {
     width: 34,
     height: 34,
-    borderRadius: 17,
+    borderRadius: radius.pill,
     backgroundColor: colors.surfaceAlt,
     alignItems: "center",
     justifyContent: "center",
@@ -710,10 +714,10 @@ const styles = StyleSheet.create({
   replyInput: {
     flex: 1,
     backgroundColor: colors.background,
-    borderRadius: 20,
+    borderRadius: radius.large,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    fontSize: 16,
+    fontSize: type.large,
     maxHeight: 100,
     marginRight: 10,
     color: colors.textPrimary,
@@ -721,7 +725,7 @@ const styles = StyleSheet.create({
   sendButton: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: radius.pill,
     backgroundColor: colors.accent,
     alignItems: "center",
     justifyContent: "center",
@@ -739,25 +743,25 @@ const styles = StyleSheet.create({
   },
   suggestionChip: {
     backgroundColor: colors.accentSoft,
-    borderRadius: 18,
+    borderRadius: radius.pill,
     paddingVertical: 9,
     paddingHorizontal: 14,
   },
   suggestionChipText: {
     color: colors.accent,
-    fontSize: 15,
+    fontSize: type.body,
     fontWeight: "600",
   },
   // A place with its distance and address on a second line.
   suggestionChipTall: {
-    borderRadius: 14,
+    borderRadius: radius.medium,
     paddingVertical: 7,
     maxWidth: "100%",
   },
   suggestionChipDetail: {
     color: colors.accent,
     opacity: 0.75,
-    fontSize: 12,
+    fontSize: type.caption,
     marginTop: 1,
   },
   findingPlaces: {
@@ -769,7 +773,7 @@ const styles = StyleSheet.create({
   },
   findingPlacesText: {
     color: colors.textSecondary,
-    fontSize: 13,
+    fontSize: type.caption,
   },
   buttonDisabled: {
     opacity: 0.5,
@@ -792,7 +796,7 @@ const styles = StyleSheet.create({
   },
   habitHintText: {
     color: colors.textSecondary,
-    fontSize: 14,
+    fontSize: type.body,
   },
   habitHintLink: {
     color: colors.accent,
@@ -800,17 +804,17 @@ const styles = StyleSheet.create({
   },
   manualEntryText: {
     color: colors.accent,
-    fontSize: 15,
+    fontSize: type.body,
     fontWeight: "600",
   },
   manualTitleInput: {
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 14,
+    borderRadius: radius.medium,
     paddingHorizontal: 16,
     paddingVertical: 14,
-    fontSize: 18,
+    fontSize: type.title,
     fontWeight: "600",
     color: colors.textPrimary,
     minHeight: 56,
@@ -828,7 +832,7 @@ const styles = StyleSheet.create({
   },
   manualSaveButton: {
     backgroundColor: colors.accent,
-    borderRadius: 20,
+    borderRadius: radius.pill,
     paddingVertical: 10,
     paddingHorizontal: 32,
     alignItems: "center",
@@ -836,13 +840,13 @@ const styles = StyleSheet.create({
   },
   manualSaveButtonText: {
     color: colors.onSurfaceInverse,
-    fontSize: 16,
+    fontSize: type.large,
     fontWeight: "600",
   },
   saveButton: {
     minHeight: 48,
     backgroundColor: colors.accent,
-    borderRadius: 24,
+    borderRadius: radius.pill,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -861,6 +865,6 @@ const styles = StyleSheet.create({
   },
   secondaryButtonText: {
     color: colors.textSecondary,
-    fontSize: 14,
+    fontSize: type.body,
   },
 });

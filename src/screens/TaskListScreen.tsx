@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { Pressable, StyleSheet, Text } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import TaskSectionList from "../components/TaskSectionList";
-import { colors } from "../lib/theme";
+import { colors, type } from "../lib/theme";
 import type { TasksStackParamList } from "../navigation/types";
 
 type Props = NativeStackScreenProps<TasksStackParamList, "TaskList">;
@@ -47,6 +47,7 @@ export default function TaskListScreen({ route, navigation }: Props) {
       completed={showArchive}
       initialViewMode={initialViewMode}
       initialEventView={initialEventView}
+      onAddTask={() => (navigation.getParent() as any)?.navigate("New Task")}
       onSelectTask={(task) => navigation.navigate("EditTask", { task })}
     />
   );
@@ -61,7 +62,7 @@ const styles = StyleSheet.create({
   },
   headerActionText: {
     color: colors.accent,
-    fontSize: 14,
+    fontSize: type.body,
     fontWeight: "600",
   },
 });
