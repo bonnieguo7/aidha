@@ -238,7 +238,7 @@ export default function NewTaskScreen() {
     setIsApplying(false);
     outcome.completedTasks.forEach((task) => recordCompletion(task));
     for (const checkin of outcome.checkins) {
-      if (checkin.today) recordCheckin(checkin.habit.cadence, checkin.progress);
+      if (checkin.today) recordCheckin(checkin.habit, checkin.progress);
       else refreshAccomplishments();
     }
     setSummaryToken((n) => n + 1);

@@ -1,12 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, View } from "react-native";
 import CelebrationToast, { type Celebration } from "../components/CelebrationToast";
+import StampLanding from "../components/StampLanding";
 import { completionMessage, countToday } from "./accomplishments";
 import { undoCompleteTask } from "./completeTask";
+import { departureStamp, undoDeparture } from "./departures";
 import { streakLabel, type HabitProgress } from "./habits";
 import { useAuth } from "./AuthContext";
 import { fetchCompletionTimes } from "./fetchAccomplishments";
 import { refreshHabitReminders } from "./habitReminders";
+import { stampKindFor, VERDICT_LABEL, type Stamp } from "./stamps";
+import type { DepartureRow } from "../types/departure";
 import type { HabitCadence } from "../types/habit";
 import type { TaskRow } from "../types/task";
 
@@ -24,9 +28,12 @@ interface AccomplishmentsValue {
   // Call right after a habit check-in is saved, with the habit's progress
   // including it: counts toward today and shows the toast (with the streak once
   // the goal is met).
-  recordCheckin: (cadence: HabitCadence, progress: HabitProgress) => void;
+  recordCheckin: (habit: { title: string; cadence: HabitCadence }, progress: HabitProgress) => void;
   // Call after a habit check-in is removed.
   recordCheckinRemoved: () => void;
+  // Call right after "I left!" is saved, with the task as it was before: shows
+  // the stamp and offers Undo.
+  recordLeft: (departure: DepartureRow, task: TaskRow) => void;
 }
 
 const AccomplishmentsContext = createContext<AccomplishmentsValue | undefined>(undefined);
@@ -44,6 +51,8 @@ export function AccomplishmentsProvider({ children }: { children: ReactNode }) {
   // user changes rather than whenever the session object is recreated.
   const userId = useAuth().session?.user.id ?? null;
   const [celebration, setCelebration] = useState<Celebration | null>(null);
+  // The stamp landing on screen right now.
+  const [landing, setLanding] = useState<{ id: number; stamp: Stamp } | null>(null);
   const [undoCount, setUndoCount] = useState(0);
   // Null until loaded. A ref, not state - nothing renders it directly.
   const todayCount = useRef<number | null>(null);
@@ -80,14 +89,16 @@ export function AccomplishmentsProvider({ children }: { children: ReactNode }) {
     return todayCount.current;
   }, []);
 
-  const celebrate = useCallback((title: string, onUndo?: () => void) => {
+  const celebrate = useCallback((title: string, stamp: Stamp, onUndo?: () => void) => {
     celebrationId.current += 1;
     setCelebration({ id: celebrationId.current, title, onUndo });
+    setLanding({ id: celebrationId.current, stamp });
   }, []);
 
   const undo = useCallback(
     async (task: TaskRow, next: TaskRow | null) => {
       setCelebration(null);
+      setLanding(null);
       const error = await undoCompleteTask(task, next);
       if (error) Alert.alert("Couldn't undo", error);
       completionGeneration.current += 1;
@@ -104,18 +115,23 @@ export function AccomplishmentsProvider({ children }: { children: ReactNode }) {
       // Whatever was completed, upcoming check-ins should stop counting it.
       refreshHabitReminders();
       if (task.type !== "task") return;
-      celebrate(completionMessage(countOne()), next === undefined ? undefined : () => undo(task, next));
+      celebrate(
+        completionMessage(countOne()),
+        { id: task.id, kind: stampKindFor(task.title), title: task.title, at: new Date().toISOString() },
+        next === undefined ? undefined : () => undo(task, next)
+      );
     },
     [countOne, celebrate, undo]
   );
 
   const recordCheckin = useCallback(
-    (cadence: HabitCadence, progress: HabitProgress) => {
+    ({ title, cadence }: { title: string; cadence: HabitCadence }, progress: HabitProgress) => {
       const count = countOne();
       celebrate(
         progress.met && progress.streak >= 2
           ? `🔥 ${streakLabel(cadence, progress.streak)} in a row!`
-          : completionMessage(count)
+          : completionMessage(count),
+        { id: `${title}-${count}`, kind: stampKindFor(title), title, at: new Date().toISOString() }
       );
     },
     [countOne, celebrate]
@@ -134,12 +150,27 @@ export function AccomplishmentsProvider({ children }: { children: ReactNode }) {
     refresh();
   }, [refresh]);
 
+  const recordLeft = useCallback(
+    (departure: DepartureRow, task: TaskRow) => {
+      const stamp = departureStamp(departure);
+      celebrate(VERDICT_LABEL[stamp.verdict!], stamp, async () => {
+        setCelebration(null);
+        setLanding(null);
+        const error = await undoDeparture(departure, task);
+        if (error) Alert.alert("Couldn't undo", error);
+        setUndoCount((n) => n + 1);
+      });
+    },
+    [celebrate]
+  );
+
   return (
     <AccomplishmentsContext.Provider
-      value={{ refresh, undoCount, recordCompletion, recordUncompletion, recordCheckin, recordCheckinRemoved }}
+      value={{ refresh, undoCount, recordCompletion, recordUncompletion, recordCheckin, recordCheckinRemoved, recordLeft }}
     >
       <View style={{ flex: 1 }}>
         {children}
+        {landing && <StampLanding key={landing.id} stamp={landing.stamp} onDone={() => setLanding(null)} />}
         <CelebrationToast celebration={celebration} onDone={() => setCelebration(null)} />
       </View>
     </AccomplishmentsContext.Provider>

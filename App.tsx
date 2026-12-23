@@ -19,6 +19,7 @@ import HabitsScreen from "./src/screens/HabitsScreen";
 import NewHabitScreen from "./src/screens/NewHabitScreen";
 import NewTaskScreen from "./src/screens/NewTaskScreen";
 import ProfileScreen from "./src/screens/ProfileScreen";
+import StampAlbumScreen from "./src/screens/StampAlbumScreen";
 import TaskListScreen from "./src/screens/TaskListScreen";
 import TodayScreen from "./src/screens/TodayScreen";
 import type { TasksStackParamList } from "./src/navigation/types";
@@ -70,6 +71,7 @@ function TodayStackNavigator() {
       {/* TodayScreen renders its own header (avatar, name, calendar and profile buttons), so the
           native stack header is turned off just for this one screen. */}
       <TodayStack.Screen name="TodayList" component={TodayScreen} options={{ headerShown: false }} />
+      <TodayStack.Screen name="StampAlbum" component={StampAlbumScreen} options={{ title: "Stamp album" }} />
       <TodayStack.Screen name="EditTask" component={EditTaskScreen} />
       <TodayStack.Screen name="HabitDetail" component={HabitDetailScreen} />
     </TodayStack.Navigator>

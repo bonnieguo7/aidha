@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import CompleteCircle from "../components/CompleteCircle";
+import LeftButton from "../components/LeftButton";
 import SnoozeSheet from "../components/SnoozeSheet";
 import TodayCalendarSection from "../components/TodayCalendarSection";
 import TodayHabitsSection from "../components/TodayHabitsSection";
@@ -22,6 +23,7 @@ import { useAccomplishments } from "../lib/AccomplishmentsContext";
 import { archivePastEvents } from "../lib/autoArchivePastEvents";
 import { eventsOnDay, withoutDuplicates } from "../lib/externalEvents";
 import { useExternalEvents } from "../lib/useExternalEvents";
+import { useDepartures } from "../lib/useDepartures";
 import { useHabits } from "../lib/useHabits";
 import { getCurrentUserLocation } from "../lib/locationPermission";
 import { completeTask } from "../lib/completeTask";
@@ -180,6 +182,8 @@ export default function TodayScreen({ navigation }: Props) {
   const [snoozing, setSnoozing] = useState<TaskRow | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  const departures = useDepartures(allTasks);
+
   const now = useMemo(() => new Date(), [allTasks]);
   const groups = useMemo(() => buildTodayGroups(allTasks, now), [allTasks, now]);
   const flexibleTiers = useMemo(() => groupFlexibleByPriority(groups.flexibleList), [groups.flexibleList]);
@@ -233,7 +237,7 @@ export default function TodayScreen({ navigation }: Props) {
   // window-based recheck.
   async function refreshHeroDeparture(rows: TaskRow[]) {
     const hero = buildTodayGroups(rows, new Date()).hero;
-    if (!hero || !hero.location_raw_text || !hero.datetime) return;
+    if (!hero || !hero.location_raw_text || !hero.datetime || departures.leftFor(hero)) return;
 
     const userLocation = await getCurrentUserLocation();
     if (!userLocation) return;
@@ -352,6 +356,14 @@ export default function TodayScreen({ navigation }: Props) {
         </Pressable>
         <View style={styles.topBarActions}>
           <Pressable
+            onPress={() => navigation.navigate("StampAlbum")}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Stamp album"
+          >
+            <Ionicons name="book-outline" size={22} color={colors.textSecondary} />
+          </Pressable>
+          <Pressable
             onPress={goToCalendar}
             hitSlop={10}
             accessibilityRole="button"
@@ -419,6 +431,9 @@ export default function TodayScreen({ navigation }: Props) {
                   reason={groups.heroReason}
                   now={now}
                   busy={busyId === groups.hero.id}
+                  leftAt={departures.leftFor(groups.hero)?.left_at ?? null}
+                  isLeaving={departures.leavingId === groups.hero.id}
+                  onLeave={departures.isAvailable ? () => departures.leave(groups.hero!) : null}
                   onOpen={() => openTask(groups.hero!)}
                   onComplete={() => handleComplete(groups.hero!)}
                   onSnooze={() => setSnoozing(groups.hero!)}
@@ -449,6 +464,16 @@ export default function TodayScreen({ navigation }: Props) {
                       key={item.id}
                       kind="laterToday"
                       task={item}
+                      leaveButton={
+                        departures.isAvailable && !departures.leftFor(item) ? (
+                          <LeftButton
+                            task={item}
+                            compact
+                            busy={departures.leavingId === item.id}
+                            onPress={() => departures.leave(item)}
+                          />
+                        ) : null
+                      }
                       busy={busyId === item.id}
                       isLast={index === groups.laterTodayList.length - 1}
                       onOpen={() => openTask(item)}
@@ -540,6 +565,9 @@ function HeroCard({
   reason,
   now,
   busy,
+  leftAt,
+  isLeaving,
+  onLeave,
   onOpen,
   onComplete,
   onSnooze,
@@ -548,12 +576,19 @@ function HeroCard({
   reason: HeroReason;
   now: Date;
   busy: boolean;
+  // When the user tapped "I left!" for this, if they have.
+  leftAt: string | null;
+  isLeaving: boolean;
+  // Null when "I left!" can't be offered.
+  onLeave: (() => void) | null;
   onOpen: () => void;
   onComplete: () => Promise<boolean>;
   onSnooze: () => void;
 }) {
   const pill =
-    reason === "leaving"
+    reason === "leaving" && leftAt
+      ? { icon: "walk-outline" as const, text: "On your way", suffix: ` · left ${formatTime(leftAt)}` }
+      : reason === "leaving"
       ? {
           icon: "time-outline" as const,
           text: `Leave ${formatRelative(new Date(task.leaving_by!), now)}`,
@@ -642,6 +677,8 @@ function HeroCard({
           <View style={styles.heroPill}>{pillContent}</View>
         )}
 
+        {onLeave && !leftAt && <LeftButton task={task} busy={isLeaving} onPress={onLeave} />}
+
         {/* Only tasks: an event is a fixed appointment, and archives itself once
             its time passes (see loadTasks). */}
         {task.type === "task" && (
@@ -694,6 +731,7 @@ function Section({ kind, label, children }: { kind: SectionKind; label: string; 
 function TaskRowItem({
   kind,
   task,
+  leaveButton = null,
   busy,
   isLast,
   onOpen,
@@ -702,6 +740,7 @@ function TaskRowItem({
 }: {
   kind: SectionKind;
   task: TaskRow;
+  leaveButton?: React.ReactNode;
   busy: boolean;
   isLast: boolean;
   onOpen: () => void;
@@ -737,6 +776,7 @@ function TaskRowItem({
           </Text>
         )}
       </Pressable>
+      {leaveButton}
       {task.type === "task" && (kind === "overdue" || kind === "laterToday") && (
         <Pressable
           onPress={onSnooze}

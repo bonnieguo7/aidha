@@ -6,6 +6,8 @@ import type { TaskRow, TaskType } from "../types/task";
 // a toggle within the "Tasks" tab's own TaskList screen.
 export type TasksStackParamList = {
   TodayList: undefined;
+  // The stamps earned each day.
+  StampAlbum: undefined;
   // Optional: set by the Today screen's calendar shortcut so "Tasks" opens
   // straight into Calendar > Day instead of its default Tasks list.
   TaskList: { initialViewMode?: TaskType; initialEventView?: "list" | "calendar" | "day" } | undefined;

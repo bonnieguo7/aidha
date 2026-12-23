@@ -88,7 +88,7 @@ export function useHabits() {
       const nextCheckins = [...checkins, data];
       setCheckins(nextCheckins);
       const [status] = statusesFor([habit], nextCheckins, new Date());
-      recordCheckin(habit.cadence, status.progress);
+      recordCheckin(habit, status.progress);
       syncHabitReminders(habits, nextCheckins);
       return null;
     },

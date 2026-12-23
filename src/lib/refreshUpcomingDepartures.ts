@@ -1,4 +1,5 @@
 import { DEPARTURE_RECHECK_WINDOW_MINUTES } from "./constants";
+import { departureFor, fetchDeparturesFor } from "./departures";
 import { getCurrentUserLocation } from "./locationPermission";
 import { updateDepartureForTask } from "./scheduleDeparture";
 import type { TaskRow } from "../types/task";
@@ -24,7 +25,11 @@ function isDepartureRecheckCandidate(task: TaskRow, now: Date): boolean {
 // computed - see getCurrentUserLocation for why there's no background path.
 export async function refreshUpcomingDepartures(rows: TaskRow[]): Promise<TaskRow[]> {
   const now = new Date();
-  const candidates = rows.filter((t) => isDepartureRecheckCandidate(t, now));
+  const upcoming = rows.filter((t) => isDepartureRecheckCandidate(t, now));
+  // Already on the way ("I left!"): rechecking would work out a new time to leave
+  // from wherever they've got to, and remind them again.
+  const departures = (await fetchDeparturesFor(upcoming)) ?? [];
+  const candidates = upcoming.filter((t) => !departureFor(t, departures));
   if (candidates.length === 0) return rows;
 
   const userLocation = await getCurrentUserLocation();
