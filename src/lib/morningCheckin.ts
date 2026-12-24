@@ -113,7 +113,7 @@ export function greetingFor(now: Date): string {
 
 // What the morning message would say if it were written right now, built on the
 // phone with the same code the server uses. Null if anything fails to load.
-export async function previewMorningMessage(greeting?: string): Promise<string | null> {
+export async function previewMorningMessage(greeting?: string, includeHabits = false): Promise<string | null> {
   const now = new Date();
   const since = new Date(now.getFullYear() - 1, now.getMonth(), 1);
   const [tasks, habits, checkins] = await Promise.all([
@@ -134,6 +134,7 @@ export async function previewMorningMessage(greeting?: string): Promise<string |
   return composeMorningMessage({
     today,
     greeting,
+    includeHabits,
     items: [...items, ...calendarDigestItems(uncopied, today, (iso) => local(iso) ?? "", items)],
     habits: toDigestHabits(habits.data, checkins),
   });

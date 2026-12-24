@@ -117,6 +117,12 @@ export default function NewTaskScreen() {
   const anchorY = useRef(0);
   const showAnchor = useRef(false);
   const chatScroll = useRef<ScrollView>(null);
+  // What's needed to scroll back to the last chat from the bottom.
+  const lastChatY = useRef(0);
+  const scrollY = useRef(0);
+  const viewportHeight = useRef(0);
+  const contentHeight = useRef(0);
+  const [isScrollable, setIsScrollable] = useState(false);
   // Bumped when the chat changes something, so the summary rebuilds.
   const [summaryToken, setSummaryToken] = useState(0);
   const { recordCompletion, recordCheckin, refresh: refreshAccomplishments } = useAccomplishments();
@@ -468,6 +474,8 @@ export default function NewTaskScreen() {
   const split = sittingStart(messages, now);
   const earlier = messages.slice(0, split);
   const current = messages.slice(split);
+  const startsSitting = (i: number) => i === 0 || pausedBetween(earlier[i - 1], earlier[i]);
+  const lastChat = earlier.reduce((start, _, i) => (startsSitting(i) ? i : start), 0);
   const inProgress = current.length > 0 || Boolean(result) || Boolean(pending) || isSending;
 
   function settleScroll() {
@@ -475,6 +483,18 @@ export default function NewTaskScreen() {
     // A check-in can be long, so it's shown from its top.
     if (showCheckIn && showAnchor.current) chatScroll.current?.scrollTo({ y: anchorY.current, animated: false });
     else chatScroll.current?.scrollToEnd({ animated: true });
+  }
+
+  function handleChatResize() {
+    setIsScrollable(contentHeight.current > viewportHeight.current + 1);
+    settleScroll();
+  }
+
+  // Goes to the top of the last chat, or most of a screen up when that chat is
+  // short enough to be in view already.
+  function showEarlier() {
+    const pageUp = scrollY.current - viewportHeight.current * 0.8;
+    chatScroll.current?.scrollTo({ y: Math.max(0, Math.min(lastChatY.current - 8, pageUp)), animated: true });
   }
 
   function bubble(message: ChatMessage) {
@@ -555,12 +575,31 @@ export default function NewTaskScreen() {
         keyboardShouldPersistTaps="handled"
         // Keeps the newest reply in view, including when the summary or the
         // keyboard takes up room.
-        onContentSizeChange={settleScroll}
-        onLayout={settleScroll}
+        onContentSizeChange={(_, height) => {
+          contentHeight.current = height;
+          handleChatResize();
+        }}
+        onLayout={(event) => {
+          viewportHeight.current = event.nativeEvent.layout.height;
+          handleChatResize();
+        }}
+        onScroll={(event) => {
+          scrollY.current = event.nativeEvent.contentOffset.y;
+        }}
+        scrollEventThrottle={16}
       >
         {earlier.map((message, index) => (
-          <View key={`${message.at}${message.role}`}>
-            {(index === 0 || pausedBetween(earlier[index - 1], message)) && (
+          <View
+            key={`${message.at}${message.role}`}
+            onLayout={
+              index === lastChat
+                ? (event) => {
+                    lastChatY.current = event.nativeEvent.layout.y;
+                  }
+                : undefined
+            }
+          >
+            {startsSitting(index) && (
               <Text style={styles.stamp}>{stampLabel(message.at, now)}</Text>
             )}
             {bubble(message)}
@@ -573,6 +612,17 @@ export default function NewTaskScreen() {
             settleScroll();
           }}
         />
+        {earlier.length > 0 && isScrollable && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityHint="Scrolls up to your last chat"
+            onPress={showEarlier}
+            style={({ pressed }) => [styles.earlierButton, pressed && styles.buttonDisabled]}
+          >
+            <Ionicons name="arrow-up" size={14} color={colors.accent} />
+            <Text style={styles.manualEntryText}>Earlier messages</Text>
+          </Pressable>
+        )}
         {showCheckIn && <CheckInPanel key={summaryToken} />}
 
         <AssistantBubble>
@@ -769,6 +819,15 @@ const styles = StyleSheet.create({
   chatContent: {
     padding: 16,
     paddingBottom: 24,
+  },
+  earlierButton: {
+    alignSelf: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: 16,
+    marginBottom: 8,
   },
   clearButton: {
     paddingHorizontal: 16,

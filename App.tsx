@@ -22,6 +22,9 @@ import HabitDetailScreen from "./src/screens/HabitDetailScreen";
 import HabitsScreen from "./src/screens/HabitsScreen";
 import NewHabitScreen from "./src/screens/NewHabitScreen";
 import NewTaskScreen from "./src/screens/NewTaskScreen";
+import WelcomeScreen from "./src/screens/WelcomeScreen";
+import HabitTimerSweep from "./src/components/HabitTimerSweep";
+import { markWelcomed, needsWelcome } from "./src/lib/welcome";
 import ProfileScreen from "./src/screens/ProfileScreen";
 import StampAlbumScreen from "./src/screens/StampAlbumScreen";
 import TaskListScreen from "./src/screens/TaskListScreen";
@@ -129,6 +132,8 @@ const navigationRef = createNavigationContainerRef();
 function AppNavigator() {
   const { session, isLoading } = useAuth();
   const [isNavigationReady, setNavigationReady] = useState(false);
+  // The account that just finished the welcome, without waiting for it to save.
+  const [welcomedId, setWelcomedId] = useState<string | null>(null);
 
   // A tapped check-in or morning debrief opens the chat.
   useNudgeTaps(isNavigationReady && Boolean(session), (open) => {
@@ -160,8 +165,20 @@ function AppNavigator() {
     return <AuthScreen />;
   }
 
+  if (needsWelcome(session.user) && welcomedId !== session.user.id) {
+    return (
+      <WelcomeScreen
+        onDone={() => {
+          setWelcomedId(session.user.id);
+          markWelcomed();
+        }}
+      />
+    );
+  }
+
   return (
     <AccomplishmentsProvider>
+    <HabitTimerSweep />
     <NavigationContainer ref={navigationRef} onReady={() => setNavigationReady(true)}>
       <Tab.Navigator initialRouteName="Today" screenOptions={tabScreenOptions}>
         <Tab.Screen name="Today" component={TodayStackNavigator} options={{ headerShown: false }} />

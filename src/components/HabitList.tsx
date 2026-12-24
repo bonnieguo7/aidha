@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useState } from "react";
 import HabitRingItem from "./HabitRingItem";
 import { colors, radius, type } from "../lib/theme";
@@ -11,7 +11,7 @@ const LARGE_TEXT_SCALE = 1.35;
 
 // The Habits tab: a progress ring for every habit, done-for-now ones included,
 // under a button for starting a new one. They keep their order as they're done,
-// so nothing moves out from under a tap.
+// so nothing moves out from under a tap. Tapping one opens it.
 export default function HabitList({
   onSelectHabit,
   onNewHabit,
@@ -19,7 +19,7 @@ export default function HabitList({
   onSelectHabit: (habit: HabitRow) => void;
   onNewHabit: () => void;
 }) {
-  const { statuses, isLoading, error, reload, checkIn, uncheck, busyIds } = useHabits();
+  const { statuses, isLoading, error, reload } = useHabits();
   const { fontScale } = useWindowDimensions();
   const itemWidth = fontScale >= LARGE_TEXT_SCALE ? "50%" : "33.33%";
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -28,16 +28,6 @@ export default function HabitList({
     setIsRefreshing(true);
     await reload();
     setIsRefreshing(false);
-  }
-
-  async function handleCheckIn(habit: HabitRow) {
-    const checkInError = await checkIn(habit);
-    if (checkInError) Alert.alert("Couldn't check in", checkInError);
-  }
-
-  async function handleUncheck(habit: HabitRow) {
-    const uncheckError = await uncheck(habit);
-    if (uncheckError) Alert.alert("Couldn't uncheck it", uncheckError);
   }
 
   const doneCount = statuses.filter((s) => s.progress.met).length;
@@ -73,15 +63,12 @@ export default function HabitList({
               <View key={status.habit.id} style={{ width: itemWidth }}>
                 <HabitRingItem
                   status={status}
-                  busy={busyIds.has(status.habit.id)}
-                  onCheckIn={() => handleCheckIn(status.habit)}
-                  onUncheck={() => handleUncheck(status.habit)}
                   onPress={() => onSelectHabit(status.habit)}
                 />
               </View>
             ))}
           </View>
-          <Text style={styles.hint}>Tap a ring to check in, or a name to see more.</Text>
+          <Text style={styles.hint}>Tap a habit to check in or see more.</Text>
         </>
       )}
       {statuses.length === 0 && !error && (
