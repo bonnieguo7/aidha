@@ -55,6 +55,14 @@
         }
       ],
       [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthShareUsageDescription": "Aidha reads your steps, exercise, workouts and sleep to check off the habits you link to them. These readings stay on your phone.",
+          "NSHealthUpdateUsageDescription": "Aidha doesn't add anything to Apple Health.",
+          "background": false
+        }
+      ],
+      [
         "expo-widgets",
         {
           "enablePushNotifications": true,

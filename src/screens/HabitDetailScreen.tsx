@@ -1,16 +1,21 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import HabitCalendar from "../components/HabitCalendar";
 import HabitFields from "../components/HabitFields";
 import { useAccomplishments } from "../lib/AccomplishmentsContext";
 import { refreshHabitReminders } from "../lib/habitReminders";
+import { healthAvailable, readHealthDay } from "../lib/health";
+import { HEALTH_METRICS, goalFor, readingLabel } from "../lib/healthHabits";
+import { syncHealthHabits } from "../lib/healthSync";
 import {
-  cadenceLabel,
+  changedFields,
   checkinTimeFor,
   dayKey,
+  finalizeHabit,
+  habitProgress,
   latestCheckinThisPeriod,
   periodPhrase,
   progressLabel,
@@ -31,18 +36,32 @@ function lookbackStart(): Date {
 }
 
 
-// One habit: how it's going this period, its streak, a check-in button, a
-// calendar of its history (where earlier days can be checked off or undone),
-// and its settings.
+// One habit: how it's going, its streak, a check-in button, a calendar of its
+// history and its settings. Tapping a day in the calendar shows the same screen
+// for that day, where it can be checked off or undone.
 export default function HabitDetailScreen({ route, navigation }: Props) {
   const { recordCheckin, recordCheckinRemoved, refresh: refreshAccomplishments } = useAccomplishments();
   const [habit, setHabit] = useState<HabitRow>(route.params.habit);
   const [checkins, setCheckins] = useState<HabitCheckin[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isCheckingIn, setIsCheckingIn] = useState(false);
-  // dayKey of a calendar day whose change is being saved.
-  const [busyDay, setBusyDay] = useState<string | null>(null);
+  // The earlier day being looked at; null for today.
+  const [selected, setSelected] = useState<Date | null>(null);
+  const scroll = useRef<ScrollView>(null);
   const loadId = useRef(0);
+  // Changes show at once and are written one after another: what's on screen,
+  // and what the database last confirmed.
+  const latest = useRef<HabitRow>(route.params.habit);
+  const saved = useRef<HabitRow>(route.params.habit);
+  const writes = useRef<Promise<void>>(Promise.resolve());
+  // Changes once a new Health link or goal is stored, so it's checked then.
+  const [savedLink, setSavedLink] = useState(`${route.params.habit.health_metric}:${route.params.habit.health_goal}`);
+  const [titleDraft, setTitleDraft] = useState(route.params.habit.title);
+  // What Apple Health has, and for which day; null value if it couldn't be read.
+  const [reading, setReading] = useState<{ day: string; value: number | null } | null>(null);
+  // Bumped after a sync, so the reading is taken again.
+  const [healthSynced, setHealthSynced] = useState(0);
+  const shownDay = dayKey(selected ?? new Date());
 
   useLayoutEffect(() => {
     navigation.setOptions({ title: "Habit" });
@@ -60,11 +79,32 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
     setCheckins(rows);
   }, [habit.id]);
 
+  const syncHealth = useCallback(async () => {
+    if (!saved.current.health_metric || !healthAvailable()) return;
+    if (await syncHealthHabits()) {
+      refreshAccomplishments();
+      await load();
+    }
+    setHealthSynced((n) => n + 1);
+    // savedLink is listed so that linking, or a new goal, checks again.
+  }, [savedLink, load, refreshAccomplishments]);
+
   useFocusEffect(
     useCallback(() => {
-      load();
-    }, [load])
+      load().then(syncHealth);
+    }, [load, syncHealth])
   );
+
+  useEffect(() => {
+    if (!habit.health_metric || !healthAvailable()) return;
+    let current = true;
+    readHealthDay(habit.health_metric, selected ?? new Date()).then((value) => {
+      if (current) setReading({ day: shownDay, value });
+    });
+    return () => {
+      current = false;
+    };
+  }, [shownDay, habit.health_metric, healthSynced]);
 
   const status = useMemo(
     () => (checkins ? statusesFor([habit], checkins, new Date())[0] : null),
@@ -109,17 +149,12 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
     setIsCheckingIn(false);
   }
 
-  // Checks the habit off for a day from the calendar - today or earlier.
+  // Checks the habit off for an earlier day.
   async function checkInOn(day: Date) {
-    if (!checkins) return;
-    const now = new Date();
-    if (dayKey(day) === dayKey(now)) {
-      await handleCheckIn();
-      return;
-    }
-    setBusyDay(dayKey(day));
-    const { data, error: insertError } = await addCheckin(habit.id, checkinTimeFor(day, now));
-    setBusyDay(null);
+    if (!checkins || isCheckingIn) return;
+    setIsCheckingIn(true);
+    const { data, error: insertError } = await addCheckin(habit.id, checkinTimeFor(day, new Date()));
+    setIsCheckingIn(false);
     if (insertError || !data) {
       Alert.alert("Couldn't check it off", insertError ?? "Please try again.");
       return;
@@ -132,41 +167,63 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
     refreshHabitReminders();
   }
 
-  function handleDayPress(day: Date, dayCheckins: HabitCheckin[]) {
-    if (dayCheckins.length === 0) {
-      checkInOn(day);
-      return;
-    }
-    const label = day.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
-    // The latest one that day is what gets taken back.
-    const latest = [...dayCheckins].sort((a, b) => (a.completed_at < b.completed_at ? 1 : -1))[0];
-    const canAddAnother = habit.cadence === "daily" && dayCheckins.length < habit.target_count;
-    Alert.alert(
-      label,
-      dayCheckins.length === 1 ? "Checked off this day." : `Checked off ${dayCheckins.length} times this day.`,
-      [
-        ...(canAddAnother ? [{ text: "Check in again", onPress: () => checkInOn(day) }] : []),
-        {
-          text: dayCheckins.length === 1 ? "Uncheck" : "Remove one",
-          style: "destructive" as const,
-          onPress: async () => {
-            setBusyDay(dayKey(day));
-            await removeAndUpdate(latest);
-            setBusyDay(null);
-          },
-        },
-        { text: "Cancel", style: "cancel" as const },
-      ]
-    );
+  // Takes back the latest check-in on an earlier day.
+  async function uncheckOn(day: Date) {
+    const latest = (checkins ?? [])
+      .filter((c) => dayKey(new Date(c.completed_at)) === dayKey(day))
+      .sort((a, b) => (a.completed_at < b.completed_at ? 1 : -1))[0];
+    if (!latest || isCheckingIn) return;
+    setIsCheckingIn(true);
+    await removeAndUpdate(latest);
+    setIsCheckingIn(false);
   }
 
-  async function handleChange(updated: HabitDraft): Promise<string | null> {
-    const { data, error: updateError } = await updateHabit(habit.id, updated);
-    if (updateError || !data) return updateError ?? "Please try again.";
-    setHabit(data);
-    refreshHabitReminders();
-    return null;
+  function selectDay(day: Date) {
+    setSelected(dayKey(day) === dayKey(new Date()) ? null : day);
+    // The calendar is below what changes.
+    scroll.current?.scrollTo({ y: 0, animated: true });
   }
+
+  function handleChange(patch: Partial<HabitDraft>) {
+    const before = latest.current;
+    const next = finalizeHabit({ ...before, ...patch });
+    if (!next.title) return;
+    const changes = changedFields(before, next);
+    if (Object.keys(changes).length === 0) return;
+    // A new link or a new goal means going back over the history. Days already
+    // counted are forgotten only when what's measured changes.
+    const relinked = "health_metric" in changes;
+    const extra = {
+      ...(relinked || ("health_goal" in changes && next.health_metric) ? { health_since: null } : {}),
+      ...(relinked ? { health_checked_days: [] } : {}),
+    };
+    latest.current = { ...before, ...changes, ...extra };
+    setHabit(latest.current);
+
+    writes.current = writes.current.then(async () => {
+      const { data, error: updateError } = await updateHabit(before.id, { ...changes, ...extra });
+      if (updateError || !data) {
+        latest.current = saved.current;
+        setHabit(saved.current);
+        setTitleDraft(saved.current.title);
+        Alert.alert("Couldn't save", updateError ?? "Please try again.");
+        return;
+      }
+      saved.current = data;
+      setSavedLink(`${data.health_metric}:${data.health_goal}`);
+      refreshHabitReminders();
+    });
+  }
+
+  function commitTitle() {
+    if (!titleDraft.trim()) setTitleDraft(latest.current.title);
+    else handleChange({ title: titleDraft });
+  }
+
+  // Leaving while still typing the title saves it.
+  const commitTitleRef = useRef(() => {});
+  commitTitleRef.current = commitTitle;
+  useEffect(() => navigation.addListener("beforeRemove", () => commitTitleRef.current()), [navigation]);
 
   function handleDelete() {
     Alert.alert(
@@ -191,12 +248,58 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
     );
   }
 
-  const progress = status?.progress;
+  // An earlier day's numbers are those of the day, week or month it falls in,
+  // with the streak as it stood then.
+  const progress =
+    selected && checkins
+      ? habitProgress(
+          habit,
+          checkins.map((c) => c.completed_at),
+          selected,
+          lookbackStart()
+        )
+      : status?.progress;
+  const period = selected
+    ? `that ${habit.cadence === "daily" ? "day" : habit.cadence === "weekly" ? "week" : "month"}`
+    : periodPhrase(habit.cadence);
+  const canUndo = selected
+    ? (checkins ?? []).some((c) => dayKey(new Date(c.completed_at)) === shownDay)
+    : (progress?.done ?? 0) > 0;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.title}>{habit.title}</Text>
-      <Text style={styles.cadence}>{cadenceLabel(habit.cadence, habit.target_count)}</Text>
+    <ScrollView
+      ref={scroll}
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      automaticallyAdjustKeyboardInsets
+    >
+      <View style={styles.titleRow}>
+        <TextInput
+          style={styles.title}
+          value={titleDraft}
+          onChangeText={setTitleDraft}
+          onBlur={commitTitle}
+          multiline
+          scrollEnabled={false}
+          submitBehavior="blurAndSubmit"
+          returnKeyType="done"
+          accessibilityLabel="Habit name"
+        />
+        <Ionicons name="pencil" size={16} color={colors.accent} />
+      </View>
+
+      {selected && (
+        <View style={styles.dayBar}>
+          <Text style={styles.dayName}>
+            {selected.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
+          </Text>
+          <Pressable onPress={() => setSelected(null)} hitSlop={8} accessibilityRole="button">
+            <Text style={styles.backToToday}>Back to today</Text>
+          </Pressable>
+        </View>
+      )}
 
       <View style={styles.statusCard}>
         {!progress ? (
@@ -207,12 +310,39 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
           )
         ) : (
           <>
+            {habit.health_metric && (
+              <View style={styles.health}>
+                <Text style={styles.healthText}>
+                  {!healthAvailable()
+                    ? "Apple Health needs the newest build of Aidha."
+                    : reading?.day !== shownDay
+                      ? "Reading Apple Health…"
+                      : reading.value === null
+                        ? "Couldn't read Apple Health just now."
+                        : reading.value === 0
+                          ? selected
+                            ? "Nothing in Apple Health for that day."
+                            : "Nothing in Apple Health yet today. If that's wrong, check Aidha's access in the Health app."
+                          : readingLabel(habit.health_metric, reading.value, habit.health_goal, !selected)}
+                </Text>
+                {HEALTH_METRICS[habit.health_metric].goal && reading?.day === shownDay && reading.value !== null && (
+                  <View style={styles.track}>
+                    <View
+                      style={[
+                        styles.fill,
+                        { width: `${Math.min(100, (reading.value / goalFor(habit.health_metric, habit.health_goal)) * 100)}%` },
+                      ]}
+                    />
+                  </View>
+                )}
+              </View>
+            )}
             <View style={styles.statusRow}>
               <View style={styles.stat}>
                 <Text style={styles.statValue}>
                   {progress.done}/{progress.target}
                 </Text>
-                <Text style={styles.statLabel}>Done {periodPhrase(habit.cadence)}</Text>
+                <Text style={styles.statLabel}>Done {period}</Text>
               </View>
               <View style={styles.stat}>
                 <Text style={styles.statValue}>🔥 {progress.streak}</Text>
@@ -220,7 +350,7 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
               </View>
             </View>
             <Pressable
-              onPress={handleCheckIn}
+              onPress={() => (selected ? checkInOn(selected) : handleCheckIn())}
               disabled={progress.met || isCheckingIn}
               style={[styles.checkInButton, progress.met && styles.checkInButtonDone]}
               accessibilityRole="button"
@@ -231,14 +361,14 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
                 <>
                   <Ionicons name="checkmark" size={18} color={progress.met ? colors.success : colors.onSurfaceInverse} />
                   <Text style={[styles.checkInText, progress.met && styles.checkInTextDone]}>
-                    {progress.met ? progressLabel(habit.cadence, progress) : "Check in"}
+                    {progress.met ? (selected ? `Done ${period}` : progressLabel(habit.cadence, progress)) : "Check in"}
                   </Text>
                 </>
               )}
             </Pressable>
-            {progress.done > 0 && (
+            {canUndo && (
               <Pressable
-                onPress={handleUndoLast}
+                onPress={() => (selected ? uncheckOn(selected) : handleUndoLast())}
                 disabled={isCheckingIn}
                 hitSlop={8}
                 style={styles.undoButton}
@@ -260,8 +390,8 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
             cadence={habit.cadence}
             target={habit.target_count}
             earliest={lookbackStart()}
-            busyDay={busyDay}
-            onDayPress={handleDayPress}
+            selectedDay={shownDay}
+            onSelectDay={selectDay}
           />
         </>
       )}
@@ -286,15 +416,52 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 48,
   },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
   title: {
+    flex: 1,
     fontSize: type.heading,
     fontWeight: "800",
     color: colors.textPrimary,
+    padding: 0,
   },
-  cadence: {
+  health: {
+    marginBottom: 14,
+  },
+  healthText: {
     fontSize: type.body,
     color: colors.textSecondary,
-    marginTop: 4,
+  },
+  track: {
+    height: 8,
+    borderRadius: radius.pill,
+    backgroundColor: colors.successSoft,
+    overflow: "hidden",
+    marginTop: 8,
+  },
+  fill: {
+    height: 8,
+    borderRadius: radius.pill,
+    backgroundColor: colors.success,
+  },
+  dayBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 14,
+  },
+  dayName: {
+    fontSize: type.large,
+    fontWeight: "700",
+    color: colors.textPrimary,
+  },
+  backToToday: {
+    fontSize: type.body,
+    fontWeight: "600",
+    color: colors.accent,
   },
   statusCard: {
     backgroundColor: colors.surface,

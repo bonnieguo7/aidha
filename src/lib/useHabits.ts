@@ -1,9 +1,11 @@
 import { useFocusEffect } from "@react-navigation/native";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppState } from "react-native";
 import { useAccomplishments } from "./AccomplishmentsContext";
 import { syncHabitReminders } from "./habitReminders";
 import { dayKey, habitProgress, latestCheckinThisPeriod, type HabitProgress } from "./habits";
 import { addCheckin, fetchHabitCheckins, fetchHabits, removeCheckin } from "./habitsApi";
+import { syncHealthHabits } from "./healthSync";
 import type { HabitCheckin, HabitRow } from "../types/habit";
 
 export interface HabitStatus {
@@ -40,7 +42,7 @@ export function statusesFor(habits: HabitRow[], checkins: HabitCheckin[], now: D
 // the screen using it comes into focus, and re-plans habit reminders after each
 // load and check-in so they match what's left to do.
 export function useHabits() {
-  const { recordCheckin, recordCheckinRemoved } = useAccomplishments();
+  const { recordCheckin, recordCheckinRemoved, refresh: refreshAccomplishments } = useAccomplishments();
   const [habits, setHabits] = useState<HabitRow[]>([]);
   const [checkins, setCheckins] = useState<HabitCheckin[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -62,13 +64,26 @@ export function useHabits() {
     setHabits(habitsResult.data);
     setCheckins(checkinRows);
     syncHabitReminders(habitsResult.data, checkinRows);
-  }, []);
+    // Shown first, then again if Apple Health had something to check off.
+    if (habitsResult.data.some((h) => h.health_metric) && (await syncHealthHabits())) {
+      refreshAccomplishments();
+      await reload();
+    }
+  }, [refreshAccomplishments]);
 
   useFocusEffect(
     useCallback(() => {
       reload();
     }, [reload])
   );
+
+  // Coming back to the app, say after a walk.
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") reload();
+    });
+    return () => subscription.remove();
+  }, [reload]);
 
   const statuses = useMemo(() => statusesFor(habits, checkins, new Date()), [habits, checkins]);
 

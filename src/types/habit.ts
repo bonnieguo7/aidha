@@ -3,6 +3,9 @@
 // within the period, as opposed to a repeating task pinned to a date.
 export type HabitCadence = "daily" | "weekly" | "monthly";
 
+// What Apple Health can check a habit off from.
+export type HealthMetric = "steps" | "exercise_minutes" | "strength_workout" | "sleep_hours";
+
 export interface HabitRow {
   id: string;
   user_id: string;
@@ -17,6 +20,11 @@ export interface HabitRow {
   // Profile counts.
   archived_at: string | null;
   created_at: string;
+  // Set when Apple Health checks it off.
+  health_metric?: HealthMetric | null;
+  health_goal?: number | null;
+  health_since?: string | null;
+  health_checked_days?: string[];
 }
 
 export interface HabitCheckin {
@@ -27,6 +35,8 @@ export interface HabitCheckin {
 
 // A habit before it's saved - from the AI or the manual form.
 export interface HabitDraft {
+  health_metric?: HealthMetric | null;
+  health_goal?: number | null;
   title: string;
   cadence: HabitCadence;
   target_count: number;

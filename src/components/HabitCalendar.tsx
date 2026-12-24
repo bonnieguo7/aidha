@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { checkinsByDay, dayKey, monthGrid } from "../lib/habits";
 import { colors, radius, type } from "../lib/theme";
 import type { HabitCadence, HabitCheckin } from "../types/habit";
@@ -11,24 +11,24 @@ function startOfMonth(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), 1);
 }
 
-// A month of a habit's check-ins: a filled day was checked off. Past days and
-// today can be tapped to check them off or undo them (onDayPress decides);
-// future days can't. Months step back as far as `earliest`.
+// A month of a habit's check-ins: a filled day was checked off. Tapping a past
+// day or today shows it (nothing is changed here); future days can't be tapped.
+// Months step back as far as `earliest`.
 export default function HabitCalendar({
   checkins,
   cadence,
   target,
   earliest,
-  busyDay,
-  onDayPress,
+  selectedDay,
+  onSelectDay,
 }: {
   checkins: HabitCheckin[];
   cadence: HabitCadence;
   target: number;
   earliest: Date;
-  // dayKey of a day whose change is being saved.
-  busyDay: string | null;
-  onDayPress: (day: Date, dayCheckins: HabitCheckin[]) => void;
+  // dayKey of the day being shown.
+  selectedDay: string;
+  onSelectDay: (day: Date) => void;
 }) {
   const now = new Date();
   const todayKey = dayKey(now);
@@ -85,6 +85,7 @@ export default function HabitCalendar({
             const count = dayCheckins.length;
             const isFuture = key > todayKey;
             const isToday = key === todayKey;
+            const isSelected = key === selectedDay;
             const full = count >= fullCount;
             const partial = count > 0 && !full;
             const label = day.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
@@ -92,11 +93,11 @@ export default function HabitCalendar({
               <Pressable
                 key={i}
                 style={styles.cell}
-                onPress={() => onDayPress(day, dayCheckins)}
-                disabled={isFuture || busyDay !== null}
+                onPress={() => onSelectDay(day)}
+                disabled={isFuture}
                 accessibilityRole="button"
                 accessibilityLabel={`${label}: ${count === 0 ? "not done" : count === 1 ? "checked off" : `checked off ${count} times`}`}
-                accessibilityState={{ disabled: isFuture }}
+                accessibilityState={{ disabled: isFuture, selected: isSelected }}
               >
                 <View
                   style={[
@@ -104,22 +105,19 @@ export default function HabitCalendar({
                     full && styles.dayFull,
                     partial && styles.dayPartial,
                     isToday && !full && styles.dayToday,
+                    isSelected && styles.daySelected,
                   ]}
                 >
-                  {busyDay === key ? (
-                    <ActivityIndicator size="small" color={full ? colors.onSurfaceInverse : colors.success} />
-                  ) : (
-                    <Text
-                      style={[
-                        styles.dayText,
-                        isFuture && styles.dayTextFuture,
-                        full && styles.dayTextFull,
-                        isToday && !full && styles.dayTextToday,
-                      ]}
-                    >
-                      {day.getDate()}
-                    </Text>
-                  )}
+                  <Text
+                    style={[
+                      styles.dayText,
+                      isFuture && styles.dayTextFuture,
+                      full && styles.dayTextFull,
+                      isToday && !full && styles.dayTextToday,
+                    ]}
+                  >
+                    {day.getDate()}
+                  </Text>
                 </View>
               </Pressable>
             );
@@ -127,7 +125,7 @@ export default function HabitCalendar({
         </View>
       ))}
 
-      <Text style={styles.hint}>Tap a day to check it off, or tap a checked day to undo it.</Text>
+      <Text style={styles.hint}>Tap a day to see it.</Text>
     </View>
   );
 }
@@ -184,6 +182,10 @@ const styles = StyleSheet.create({
   dayToday: {
     borderWidth: 1.5,
     borderColor: colors.success,
+  },
+  daySelected: {
+    borderWidth: 2.5,
+    borderColor: colors.textPrimary,
   },
   dayText: {
     fontSize: type.body,

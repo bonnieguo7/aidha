@@ -1,32 +1,37 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useState } from "react";
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { EditorActions, FieldRow, SegmentedControl, fieldEditorStyles } from "./FieldEditorUI";
+import { useEffect, useRef, useState } from "react";
+import { Alert, Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { SegmentedControl } from "./FieldEditorUI";
 import TimePickerField from "./TimePickerField";
-import { cadenceLabel, finalizeHabit, formatReminderTime, MAX_TARGET } from "../lib/habits";
+import { cadenceLabel, formatReminderTime, MAX_TARGET } from "../lib/habits";
+import { healthAvailable, requestHealthAccess } from "../lib/health";
+import { goalFor, goalLabel, HEALTH_METRICS, parseGoal } from "../lib/healthHabits";
 import { fetchCheckinSettings } from "../lib/morningCheckin";
-import { notesPreview } from "../lib/notes";
 import { ensureNotificationPermission } from "../lib/notifications";
 import { colors, radius, type } from "../lib/theme";
-import type { HabitCadence, HabitDraft } from "../types/habit";
+import type { HabitCadence, HabitDraft, HealthMetric } from "../types/habit";
 
 const DEFAULT_REMINDER = "20:00";
 const PERIOD: Record<HabitCadence, string> = { daily: "day", weekly: "week", monthly: "month" };
+const METRICS = Object.keys(HEALTH_METRICS) as HealthMetric[];
 
-// Field-by-field editor for a habit, in the same expand/edit/Save style as the
-// task editors. Each Save hands the whole updated habit to onChange - the new
-// habit screen keeps it in memory, the habit's own screen writes it to the
-// database (and may report a failure by returning an error message).
+// A habit's settings: one line each, saved as they're changed. onChange gets
+// just what changed - the new habit screen keeps it in memory, the habit's own
+// screen writes it to the database.
 export default function HabitFields({
   habit,
   onChange,
-  hideTitle = false,
+  instant = false,
 }: {
   habit: HabitDraft;
-  onChange: (updated: HabitDraft) => void | Promise<string | null | void>;
-  hideTitle?: boolean;
+  onChange: (patch: Partial<HabitDraft>) => void;
+  // Pass typing on as it happens, rather than when the box is left - for a form
+  // with its own Save button.
+  instant?: boolean;
 }) {
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const [open, setOpen] = useState<"repeats" | "health" | "reminder" | null>(null);
+  const toggle = (key: "repeats" | "health" | "reminder") => setOpen((current) => (current === key ? null : key));
+
   // Daily check-ins stand in for habit reminders, so say so.
   const [checkInsOn, setCheckInsOn] = useState(false);
   useEffect(() => {
@@ -34,171 +39,312 @@ export default function HabitFields({
       .then((s) => setCheckInsOn(Boolean(s && s.check_ins !== "off")))
       .catch(() => {});
   }, []);
-  const [saving, setSaving] = useState(false);
-  const [titleDraft, setTitleDraft] = useState(habit.title);
-  const [cadenceDraft, setCadenceDraft] = useState<HabitCadence>(habit.cadence);
-  const [targetDraft, setTargetDraft] = useState(habit.target_count);
-  const [reminderDraft, setReminderDraft] = useState(habit.reminder_time ?? DEFAULT_REMINDER);
-  const [notesDraft, setNotesDraft] = useState(habit.notes ?? "");
 
-  function toggle(key: string) {
-    if (expanded === key) {
-      setExpanded(null);
-      return;
-    }
-    setTitleDraft(habit.title);
-    setCadenceDraft(habit.cadence);
-    setTargetDraft(habit.target_count);
-    setReminderDraft(habit.reminder_time ?? DEFAULT_REMINDER);
-    setNotesDraft(habit.notes ?? "");
-    setExpanded(key);
+  const [notes, setNotes] = useState(habit.notes ?? "");
+  const metric = habit.health_metric ?? null;
+  const goalRange = metric ? HEALTH_METRICS[metric].goal : null;
+  const savedGoal = goalRange && metric ? String(goalFor(metric, habit.health_goal)) : "";
+  const [goalText, setGoalText] = useState(savedGoal);
+  const [typing, setTyping] = useState<"notes" | "goal" | null>(null);
+
+  useEffect(() => {
+    if (typing !== "notes") setNotes(habit.notes ?? "");
+    if (typing !== "goal") setGoalText(savedGoal);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [habit.notes, savedGoal]);
+
+  const goalInvalid = Boolean(goalRange) && metric !== null && parseGoal(metric, goalText) === null;
+
+  function commitNotes(text: string) {
+    if ((text.trim() || null) !== (habit.notes ?? null)) onChange({ notes: text });
   }
 
-  async function save(patch: Partial<HabitDraft>) {
-    setSaving(true);
-    const error = await onChange(finalizeHabit({ ...habit, ...patch }));
-    setSaving(false);
-    if (error) {
-      Alert.alert("Couldn't save", error);
-      return;
-    }
-    setExpanded(null);
+  function commitGoal(text: string) {
+    const goal = metric ? parseGoal(metric, text) : null;
+    if (goal !== null && goal !== habit.health_goal) onChange({ health_goal: goal });
   }
 
-  async function saveReminder() {
-    const granted = await ensureNotificationPermission();
-    if (!granted) {
+  // Leaving the screen while still typing saves what was typed.
+  const commitRef = useRef(() => {});
+  commitRef.current = () => {
+    if (instant) return;
+    commitNotes(notes);
+    commitGoal(goalText);
+  };
+  useEffect(() => () => commitRef.current(), []);
+
+  async function chooseMetric(next: HealthMetric | null) {
+    if (next === metric) return;
+    if (next) await requestHealthAccess([next]);
+    onChange({ health_metric: next, health_goal: next && HEALTH_METRICS[next].goal ? goalFor(next, null) : null });
+  }
+
+  async function setReminder(on: boolean) {
+    if (!on) {
+      setOpen((current) => (current === "reminder" ? null : current));
+      onChange({ reminder_time: null });
+      return;
+    }
+    onChange({ reminder_time: DEFAULT_REMINDER });
+    setOpen("reminder");
+    if (!(await ensureNotificationPermission())) {
       Alert.alert(
         "Notifications are off",
         "The reminder is saved, but you won't get it until notifications are turned on for Aidha in Settings."
       );
     }
-    await save({ reminder_time: reminderDraft });
   }
 
-  const reminderText = formatReminderTime(habit.reminder_time);
-  const maxTarget = MAX_TARGET[cadenceDraft];
-  const target = Math.min(targetDraft, maxTarget);
+  const onceADay = Boolean(metric) && habit.cadence === "daily";
+  const maxTarget = MAX_TARGET[habit.cadence];
+  const target = onceADay ? 1 : Math.min(habit.target_count, maxTarget);
 
   return (
-    <View style={fieldEditorStyles.detailsCard}>
-      {!hideTitle && (
-        <FieldRow
-          icon="create-outline"
-          label="Title"
-          value={habit.title}
-          expanded={expanded === "title"}
-          onToggle={() => toggle("title")}
-        >
-          <View style={fieldEditorStyles.inlineEditorRow}>
-            <TextInput style={fieldEditorStyles.inlineInput} value={titleDraft} onChangeText={setTitleDraft} autoFocus />
-          </View>
-          <EditorActions
-            onSave={() => titleDraft.trim() && save({ title: titleDraft })}
-            onCancel={() => setExpanded(null)}
-            saving={saving}
+    <View style={styles.card}>
+      <Row
+        label="Repeats"
+        value={cadenceLabel(habit.cadence, target)}
+        expanded={open === "repeats"}
+        onPress={() => toggle("repeats")}
+      />
+      {open === "repeats" && (
+        <View style={styles.editor}>
+          <SegmentedControl
+            compact
+            options={[
+              { label: "Daily", value: "daily" as HabitCadence },
+              { label: "Weekly", value: "weekly" as HabitCadence },
+              { label: "Monthly", value: "monthly" as HabitCadence },
+            ]}
+            value={habit.cadence}
+            onChange={(cadence) => onChange({ cadence })}
           />
-        </FieldRow>
-      )}
-
-      <FieldRow
-        icon="repeat-outline"
-        label="How often"
-        value={cadenceLabel(habit.cadence, habit.target_count)}
-        expanded={expanded === "cadence"}
-        onToggle={() => toggle("cadence")}
-      >
-        <SegmentedControl
-          options={[
-            { label: "Daily", value: "daily" as HabitCadence },
-            { label: "Weekly", value: "weekly" as HabitCadence },
-            { label: "Monthly", value: "monthly" as HabitCadence },
-          ]}
-          value={cadenceDraft}
-          onChange={setCadenceDraft}
-        />
-        <View style={styles.stepperRow}>
-          <Pressable
-            onPress={() => setTargetDraft(Math.max(1, target - 1))}
-            disabled={target <= 1}
-            style={[styles.stepperButton, target <= 1 && styles.disabled]}
-            accessibilityRole="button"
-            accessibilityLabel="Fewer times"
-          >
-            <Ionicons name="remove" size={18} color={colors.textPrimary} />
-          </Pressable>
-          <Text style={styles.stepperText}>
-            {target} {target === 1 ? "time" : "times"} a {PERIOD[cadenceDraft]}
-          </Text>
-          <Pressable
-            onPress={() => setTargetDraft(Math.min(maxTarget, target + 1))}
-            disabled={target >= maxTarget}
-            style={[styles.stepperButton, target >= maxTarget && styles.disabled]}
-            accessibilityRole="button"
-            accessibilityLabel="More times"
-          >
-            <Ionicons name="add" size={18} color={colors.textPrimary} />
-          </Pressable>
-        </View>
-        <EditorActions
-          onSave={() => save({ cadence: cadenceDraft, target_count: target })}
-          onCancel={() => setExpanded(null)}
-          saving={saving}
-        />
-      </FieldRow>
-
-      <FieldRow
-        icon="alarm-outline"
-        label="Reminder"
-        value={reminderText ?? "None"}
-        expanded={expanded === "reminder"}
-        onToggle={() => toggle("reminder")}
-      >
-        {checkInsOn && (
-          <Text style={styles.paused}>Paused while daily check-ins are on (see Profile).</Text>
-        )}
-        <Text style={styles.hint}>
-          {habit.cadence === "daily"
-            ? "Reminds you at this time on days you haven't done it yet."
-            : `Reminds you at this time when the ${PERIOD[habit.cadence]} is nearly over and it's still not done.`}
-        </Text>
-        <TimePickerField value={reminderDraft} onChange={setReminderDraft} />
-        <View style={styles.reminderActions}>
-          <EditorActions onSave={saveReminder} onCancel={() => setExpanded(null)} saving={saving} />
-          {habit.reminder_time && (
-            <Pressable accessibilityRole="button" onPress={() => save({ reminder_time: null })} disabled={saving} hitSlop={8}>
-              <Text style={styles.removeLink}>Turn off</Text>
-            </Pressable>
+          {!onceADay && (
+            <View style={styles.stepper}>
+              <Stepper icon="remove" label="Fewer times" disabled={target <= 1} onPress={() => onChange({ target_count: target - 1 })} />
+              <Text style={styles.stepperText}>
+                {target} {target === 1 ? "time" : "times"} a {PERIOD[habit.cadence]}
+              </Text>
+              <Stepper icon="add" label="More times" disabled={target >= maxTarget} onPress={() => onChange({ target_count: target + 1 })} />
+            </View>
           )}
         </View>
-      </FieldRow>
+      )}
 
-      <FieldRow
-        icon="document-text-outline"
-        label="Notes"
-        value={notesPreview(habit.notes) ?? "Not set"}
-        expanded={expanded === "notes"}
-        onToggle={() => toggle("notes")}
-        bordered={false}
-      >
-        <TextInput
-          style={[fieldEditorStyles.inlineInput, fieldEditorStyles.notesInput]}
-          value={notesDraft}
-          onChangeText={setNotesDraft}
-          placeholder="Why it matters, how you'll do it, anything to remember"
-          placeholderTextColor={colors.textMuted}
-          multiline
-          autoFocus
-          textAlignVertical="top"
-        />
-        <EditorActions onSave={() => save({ notes: notesDraft })} onCancel={() => setExpanded(null)} saving={saving} />
-      </FieldRow>
+      {healthAvailable() && (
+        <>
+          <Row
+            divided
+            label="Apple Health"
+            value={metric ? goalLabel(metric, habit.health_goal) : "Off"}
+            expanded={open === "health"}
+            onPress={() => toggle("health")}
+          />
+          {open === "health" && (
+            <View style={styles.editor}>
+              {[null, ...METRICS].map((option) => (
+                <Pressable
+                  key={option ?? "off"}
+                  onPress={() => chooseMetric(option)}
+                  style={styles.choice}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: option === metric }}
+                >
+                  <Text style={styles.choiceText}>{option ? HEALTH_METRICS[option].label : "Off"}</Text>
+                  {option === metric && <Ionicons name="checkmark" size={18} color={colors.accent} />}
+                </Pressable>
+              ))}
+              {goalRange && (
+                <View style={styles.goalRow}>
+                  <Text style={styles.choiceText}>Daily goal</Text>
+                  <TextInput
+                    style={styles.goalInput}
+                    value={goalText}
+                    onChangeText={(text) => {
+                      setGoalText(text);
+                      if (instant) commitGoal(text);
+                    }}
+                    onFocus={() => setTyping("goal")}
+                    onBlur={() => {
+                      setTyping(null);
+                      if (goalInvalid) setGoalText(savedGoal);
+                      else commitGoal(goalText);
+                    }}
+                    keyboardType="decimal-pad"
+                    selectTextOnFocus
+                    accessibilityLabel={`Daily goal in ${goalRange.unit}`}
+                  />
+                  <Text style={styles.unit}>{goalRange.unit}</Text>
+                </View>
+              )}
+              {typing === "goal" && goalInvalid && (
+                <Text style={styles.invalid}>
+                  Enter a number from {goalRange!.min} to {goalRange!.max}.
+                </Text>
+              )}
+            </View>
+          )}
+        </>
+      )}
+
+      <View style={[styles.row, styles.divided]}>
+        <Text style={styles.label}>Reminder</Text>
+        <View style={styles.rowEnd}>
+          {habit.reminder_time && (
+            <Pressable
+              onPress={() => toggle("reminder")}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: open === "reminder" }}
+              accessibilityHint="Changes the reminder time"
+            >
+              <Text style={styles.time}>{formatReminderTime(habit.reminder_time)}</Text>
+            </Pressable>
+          )}
+          <Switch
+            value={Boolean(habit.reminder_time)}
+            onValueChange={setReminder}
+            trackColor={{ true: colors.accent }}
+            accessibilityLabel="Reminder"
+          />
+        </View>
+      </View>
+      {habit.reminder_time && open === "reminder" && (
+        <View style={styles.editor}>
+          <Text style={styles.hint}>
+            {habit.cadence === "daily"
+              ? "On days you haven't done it yet."
+              : `When the ${PERIOD[habit.cadence]} is nearly over and it's still not done.`}
+          </Text>
+          <TimePickerField value={habit.reminder_time} onChange={(reminder_time) => onChange({ reminder_time })} />
+        </View>
+      )}
+      {habit.reminder_time && checkInsOn && (
+        <Text style={styles.paused}>Paused while daily check-ins are on (see Profile).</Text>
+      )}
+
+      <TextInput
+        style={[styles.notes, styles.divided]}
+        value={notes}
+        onChangeText={(text) => {
+          setNotes(text);
+          if (instant) onChange({ notes: text });
+        }}
+        onFocus={() => setTyping("notes")}
+        onBlur={() => {
+          setTyping(null);
+          if (!instant) commitNotes(notes);
+        }}
+        placeholder="Add notes"
+        placeholderTextColor={colors.textMuted}
+        accessibilityLabel="Notes"
+        multiline
+        scrollEnabled={false}
+      />
     </View>
   );
 }
 
+function Row({
+  label,
+  value,
+  expanded,
+  onPress,
+  divided = false,
+}: {
+  label: string;
+  value: string;
+  expanded: boolean;
+  onPress: () => void;
+  divided?: boolean;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[styles.row, divided && styles.divided]}
+      accessibilityRole="button"
+      accessibilityState={{ expanded }}
+    >
+      <Text style={styles.label}>{label}</Text>
+      <View style={styles.rowEnd}>
+        <Text style={styles.value} numberOfLines={1}>
+          {value}
+        </Text>
+        <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={16} color={colors.textMuted} />
+      </View>
+    </Pressable>
+  );
+}
+
+function Stepper({
+  icon,
+  label,
+  disabled,
+  onPress,
+}: {
+  icon: "add" | "remove";
+  label: string;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={[styles.stepperButton, disabled && styles.disabled]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
+      <Ionicons name={icon} size={18} color={colors.textPrimary} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  stepperRow: {
+  // The same white outlined card as the rest of the habit page.
+  card: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.medium,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 14,
+  },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    minHeight: 50,
+  },
+  divided: {
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  rowEnd: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: 8,
+    flexShrink: 1,
+  },
+  label: {
+    fontSize: type.body,
+    color: colors.textPrimary,
+  },
+  value: {
+    fontSize: type.body,
+    color: colors.textSecondary,
+    flexShrink: 1,
+  },
+  time: {
+    fontSize: type.body,
+    fontWeight: "600",
+    color: colors.accent,
+  },
+  editor: {
+    paddingBottom: 12,
+  },
+  stepper: {
     flexDirection: "row",
     alignItems: "center",
     gap: 14,
@@ -208,7 +354,6 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: radius.pill,
-    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
     alignItems: "center",
@@ -224,24 +369,59 @@ const styles = StyleSheet.create({
   disabled: {
     opacity: 0.4,
   },
-  paused: {
+  choice: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    minHeight: 40,
+    paddingLeft: 12,
+  },
+  choiceText: {
+    fontSize: type.body,
+    color: colors.textPrimary,
+  },
+  goalRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginTop: 8,
+    paddingLeft: 12,
+  },
+  goalInput: {
+    flex: 1,
+    textAlign: "right",
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.small,
+    backgroundColor: colors.surfaceAlt,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: type.body,
+    color: colors.textPrimary,
+  },
+  unit: {
+    fontSize: type.body,
+    color: colors.textSecondary,
+  },
+  invalid: {
+    marginTop: 6,
     fontSize: type.caption,
-    fontWeight: "600",
-    color: colors.warning,
-    marginBottom: 6,
+    color: colors.danger,
   },
   hint: {
     fontSize: type.caption,
     color: colors.textSecondary,
-    marginBottom: 6,
   },
-  reminderActions: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    justifyContent: "space-between",
+  paused: {
+    fontSize: type.caption,
+    color: colors.warning,
+    paddingBottom: 10,
   },
-  removeLink: {
-    color: colors.danger,
+  notes: {
+    minHeight: 50,
+    paddingTop: 15,
+    paddingBottom: 15,
     fontSize: type.body,
+    color: colors.textPrimary,
   },
 });

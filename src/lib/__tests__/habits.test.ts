@@ -1,4 +1,4 @@
-import {
+import { changedFields,
   cadenceLabel,
   checkinTimeFor,
   checkinsByDay,
@@ -200,5 +200,17 @@ describe("checking off earlier days", () => {
     expect(weeks[5][0]).toEqual(at("2026-11-30T00:00:00"));
     expect(weeks[5].slice(1)).toEqual([null, null, null, null, null, null]);
     expect(weeks.every((w) => w.length === 7)).toBe(true);
+  });
+});
+
+describe("changedFields", () => {
+  const before = { title: "Walk", cadence: "daily" as const, target_count: 1, reminder_time: null, notes: null };
+
+  it("keeps only what differs, treating missing as empty", () => {
+    expect(changedFields(before, { ...before, health_metric: null })).toEqual({});
+    expect(changedFields(before, { ...before, title: "Walk more", reminder_time: "08:00" })).toEqual({
+      title: "Walk more",
+      reminder_time: "08:00",
+    });
   });
 });

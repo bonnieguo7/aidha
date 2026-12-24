@@ -1,9 +1,15 @@
-import type { HabitDraft } from "../types/habit";
+import type { HabitDraft, HealthMetric } from "../types/habit";
 
 export interface HabitSuggestion {
   emoji: string;
   draft: HabitDraft;
 }
+
+const fromHealth = (draft: HabitDraft, health_metric: HealthMetric, health_goal: number | null = null): HabitDraft => ({
+  ...draft,
+  health_metric,
+  health_goal,
+});
 
 export interface HabitSuggestionGroup {
   title: string;
@@ -25,12 +31,12 @@ export const HABIT_SUGGESTIONS: HabitSuggestionGroup[] = [
   {
     title: "Health",
     habits: [
-      { emoji: "😴", draft: daily("Sleep 8 hours") },
+      { emoji: "😴", draft: fromHealth(daily("Sleep 8 hours"), "sleep_hours", 8) },
       { emoji: "💧", draft: daily("Drink 8 glasses of water") },
-      { emoji: "🏃", draft: daily("Exercise for 30 minutes") },
-      { emoji: "🚶", draft: daily("Walk 10,000 steps") },
+      { emoji: "🏃", draft: fromHealth(daily("Exercise for 30 minutes"), "exercise_minutes", 30) },
+      { emoji: "🚶", draft: fromHealth(daily("Walk 10,000 steps"), "steps", 10000) },
       { emoji: "🥦", draft: daily("Eat fruits and vegetables") },
-      { emoji: "🏋️", draft: weekly("Strength training", 3) },
+      { emoji: "🏋️", draft: fromHealth(weekly("Strength training", 3), "strength_workout") },
     ],
   },
   {

@@ -230,14 +230,26 @@ export function blankHabit(): HabitDraft {
 
 // Clamps the goal to what fits the cadence (no "8× a week") and tidies text.
 export function finalizeHabit(draft: HabitDraft): HabitDraft {
-  const target = Math.min(Math.max(1, Math.round(draft.target_count) || 1), MAX_TARGET[draft.cadence]);
+  // Health counts a day once, so a daily habit it checks off is once a day.
+  const onceADay = Boolean(draft.health_metric) && draft.cadence === "daily";
+  const target = onceADay ? 1 : Math.min(Math.max(1, Math.round(draft.target_count) || 1), MAX_TARGET[draft.cadence]);
   return {
+    // Left out entirely when the draft says nothing about Health.
+    ...(draft.health_metric !== undefined
+      ? { health_metric: draft.health_metric, health_goal: draft.health_metric ? draft.health_goal ?? null : null }
+      : {}),
     title: draft.title.trim(),
     cadence: draft.cadence,
     target_count: target,
     reminder_time: parseReminderTime(draft.reminder_time) ? draft.reminder_time : null,
     notes: draft.notes?.trim() || null,
   };
+}
+
+// The settings in `next` that differ from `before`, so only those are written.
+export function changedFields(before: HabitDraft, next: HabitDraft): Partial<HabitDraft> {
+  const changed = (Object.keys(next) as (keyof HabitDraft)[]).filter((key) => (next[key] ?? null) !== (before[key] ?? null));
+  return Object.fromEntries(changed.map((key) => [key, next[key]])) as Partial<HabitDraft>;
 }
 
 // "8:00 PM" for a "20:00" reminder.

@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import HabitFields from "../components/HabitFields";
 import { refreshHabitReminders } from "../lib/habitReminders";
+import { healthAvailable, requestHealthAccess } from "../lib/health";
 import { blankHabit, cadenceLabel, finalizeHabit } from "../lib/habits";
 import { createHabit, fetchHabits } from "../lib/habitsApi";
 import { HABIT_SUGGESTIONS, hasHabitTitled, type HabitSuggestion } from "../lib/habitSuggestions";
@@ -51,7 +52,8 @@ export default function NewHabitScreen({ navigation }: Props) {
   function pickSuggestion(suggestion: HabitSuggestion) {
     setError(null);
     setFromSuggestion(true);
-    setDraft({ ...suggestion.draft });
+    const { health_metric, health_goal, ...plain } = suggestion.draft;
+    setDraft(healthAvailable() ? { ...suggestion.draft } : plain);
   }
 
   function startCustom() {
@@ -73,6 +75,7 @@ export default function NewHabitScreen({ navigation }: Props) {
       setError(insertError);
       return;
     }
+    if (habit.health_metric) await requestHealthAccess([habit.health_metric]);
     refreshHabitReminders();
     navigation.goBack();
   }
@@ -100,7 +103,7 @@ export default function NewHabitScreen({ navigation }: Props) {
               ? "Change anything you like - how often, a reminder, notes - then save."
               : "Set how often you want to do it. A reminder is optional."}
           </Text>
-          <HabitFields habit={draft} onChange={(updated) => setDraft({ ...updated, title: draft.title })} hideTitle />
+          <HabitFields habit={draft} onChange={(patch) => setDraft((prev) => (prev ? { ...prev, ...patch } : prev))} instant />
           {error && <Text style={styles.error}>{error}</Text>}
         </ScrollView>
 

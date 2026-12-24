@@ -28,16 +28,33 @@ export async function fetchHabitCheckins(since: Date, habitId?: string): Promise
 }
 
 export async function createHabit(draft: HabitDraft): Promise<{ data: HabitRow | null; error: string | null }> {
-  const { data, error } = await supabase.from("habits").insert(draft).select().single();
+  // The Health columns are only sent for a habit that uses them.
+  const { health_metric, health_goal, ...habit } = draft;
+  const row = health_metric ? { ...habit, health_metric, health_goal } : habit;
+  const { data, error } = await supabase.from("habits").insert(row).select().single();
   return { data: (data as HabitRow | null) ?? null, error: error?.message ?? null };
 }
 
 export async function updateHabit(
   id: string,
-  patch: Partial<HabitDraft>
+  patch: Partial<HabitDraft> & { health_since?: string | null; health_checked_days?: string[] }
 ): Promise<{ data: HabitRow | null; error: string | null }> {
   const { data, error } = await supabase.from("habits").update(patch).eq("id", id).select().single();
   return { data: (data as HabitRow | null) ?? null, error: error?.message ?? null };
+}
+
+// Several at once, all or none; an error message if it couldn't.
+export async function addCheckins(habitId: string, times: Date[]): Promise<string | null> {
+  const rows = times.map((at) => ({ habit_id: habitId, completed_at: at.toISOString() }));
+  const { error } = await supabase.from("habit_checkins").insert(rows);
+  return error?.message ?? null;
+}
+
+export async function saveHealthProgress(
+  id: string,
+  progress: { health_checked_days: string[]; health_since?: string }
+): Promise<void> {
+  await supabase.from("habits").update(progress).eq("id", id);
 }
 
 // Hides the habit everywhere; its check-ins stay, so they keep counting on the Profile.
