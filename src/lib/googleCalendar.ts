@@ -17,7 +17,7 @@ type BrowserLibrary = typeof import("expo-web-browser");
 
 let libraries: { auth: AuthLibrary; browser: BrowserLibrary } | null | undefined;
 
-function signInLibraries() {
+export function signInLibraries() {
   if (libraries !== undefined) return libraries;
   const available =
     Platform.OS !== "web" &&
@@ -30,7 +30,7 @@ function signInLibraries() {
 }
 
 const SCOPES = ["openid", "email", "https://www.googleapis.com/auth/calendar.readonly"];
-const DISCOVERY = {
+export const DISCOVERY = {
   authorizationEndpoint: "https://accounts.google.com/o/oauth2/v2/auth",
   tokenEndpoint: "https://oauth2.googleapis.com/token",
 };
@@ -105,7 +105,8 @@ export type ConnectResult =
 
 // Opens Google's sign-in, then hands the one-time code to the server, which
 // trades it for the long-lived token. Asks for read-only calendar access.
-export async function connectGoogle(): Promise<ConnectResult> {
+// `loginHint` picks out the account someone signed in to Aidha with.
+export async function connectGoogle(loginHint?: string): Promise<ConnectResult> {
   const clientId = googleClientId();
   if (!clientId) return { ok: false, reason: "not_configured" };
   const libs = signInLibraries();
@@ -121,7 +122,7 @@ export async function connectGoogle(): Promise<ConnectResult> {
       // Offline access plus a fresh consent is what makes Google hand back a
       // refresh token, so the server can keep reading after the app is closed.
       prompt: libs.auth.Prompt.Consent,
-      extraParams: { access_type: "offline" },
+      extraParams: { access_type: "offline", ...(loginHint ? { login_hint: loginHint } : {}) },
     });
     const result = await request.promptAsync(DISCOVERY);
     if (result.type === "cancel" || result.type === "dismiss") return { ok: false, reason: "cancelled" };

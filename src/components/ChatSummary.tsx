@@ -33,7 +33,10 @@ export default function ChatSummary({
     setIsLoading(true);
     const latest = await fetchLatestMorningMessage();
     const written = latest?.local_date === localIsoNow().slice(0, 10) ? latest.body : null;
-    const body = written ?? (await previewMorningMessage(greetingFor(new Date())));
+    const now = new Date();
+    // In the morning it opens however today's summary would.
+    const later = now.getHours() >= 12;
+    const body = written ?? (await previewMorningMessage(later ? greetingFor(now) : undefined, later));
     if (id !== loadId.current) return;
     setSummary(body ? { body, written: Boolean(written) } : null);
     setIsLoading(false);

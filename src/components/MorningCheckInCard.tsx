@@ -141,13 +141,14 @@ export default function MorningCheckInCard({
 
   const time = formatReminderTime(settings.send_time) ?? settings.send_time;
   const checkInTimes = CHECK_IN_SLOTS[settings.check_ins].map((slot) => formatReminderTime(slot.time));
+  const aroundTimes = checkInTimes.join(", ");
   const shown = written && !showPreview ? written.body : preview;
 
   return (
     <>
     <View style={[styles.card, styles.checkInsCard]}>
       <Text style={styles.title}>Check-ins through the day</Text>
-      <Text style={styles.subtitle}>A short nudge about the habits still open. Tap one to tick things off.</Text>
+      <Text style={styles.subtitle}>A short nudge about what's still open. Tap one to tick things off.</Text>
       <View style={styles.levels}>
         <SegmentedControl
           compact
@@ -166,7 +167,7 @@ export default function MorningCheckInCard({
       <Text style={styles.note}>
         {settings.check_ins === "off"
           ? "Off. Each habit's own reminder is used instead."
-          : `Around ${checkInTimes.join(", ")} - later if you're in an event, and skipped when there's nothing left. Habit reminders are paused; task and "time to leave" reminders still work.`}
+          : `Somewhere around ${aroundTimes}, a bit different each day - later if you're in an event, and skipped when there's nothing left. Habit reminders are paused; task and "time to leave" reminders still work.`}
       </Text>
     </View>
 

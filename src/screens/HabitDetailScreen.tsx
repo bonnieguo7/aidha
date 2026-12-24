@@ -5,6 +5,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import HabitCalendar from "../components/HabitCalendar";
 import HabitFields from "../components/HabitFields";
+import HabitTimerPanel from "../components/HabitTimerPanel";
+import { timerMinutes } from "../lib/habitDuration";
+import { clearTimer, startTimer, subscribeTimers, useHabitTimer } from "../lib/habitTimer";
 import { useAccomplishments } from "../lib/AccomplishmentsContext";
 import { refreshHabitReminders } from "../lib/habitReminders";
 import { healthAvailable, readHealthDay } from "../lib/health";
@@ -62,6 +65,8 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
   // Bumped after a sync, so the reading is taken again.
   const [healthSynced, setHealthSynced] = useState(0);
   const shownDay = dayKey(selected ?? new Date());
+  const { timer, left } = useHabitTimer(habit.id);
+  const minutes = timerMinutes(habit);
 
   useLayoutEffect(() => {
     navigation.setOptions({ title: "Habit" });
@@ -77,7 +82,19 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
     }
     setError(null);
     setCheckins(rows);
+    return rows;
   }, [habit.id]);
+
+  // A timer that ran out has checked the habit off.
+  useEffect(
+    () =>
+      subscribeTimers(async (checkedOff) => {
+        if (checkedOff !== latest.current.id) return;
+        const rows = await load();
+        if (rows) recordCheckin(latest.current, statusesFor([latest.current], rows, new Date())[0].progress);
+      }),
+    [load, recordCheckin]
+  );
 
   const syncHealth = useCallback(async () => {
     if (!saved.current.health_metric || !healthAvailable()) return;
@@ -111,6 +128,13 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
     [habit, checkins]
   );
 
+  // Already done some other way, say from the list: the timer has no job left.
+  const doneAlready = Boolean(status?.progress.met);
+  const hasTimer = timer !== null;
+  useEffect(() => {
+    if (doneAlready && hasTimer) clearTimer(habit.id);
+  }, [doneAlready, hasTimer, habit.id]);
+
   async function handleCheckIn() {
     if (!checkins || isCheckingIn) return;
     setIsCheckingIn(true);
@@ -125,6 +149,8 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
     setCheckins(next);
     recordCheckin(habit, statusesFor([habit], next, new Date())[0].progress);
     refreshHabitReminders();
+    // Marked complete by hand, so there's nothing left to time.
+    clearTimer(habit.id);
   }
 
   // Removes a check-in and updates everything that depends on it.
@@ -240,6 +266,7 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
               Alert.alert("Couldn't delete it", deleteError);
               return;
             }
+            clearTimer(habit.id);
             refreshHabitReminders();
             navigation.goBack();
           },
@@ -349,34 +376,50 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
                 <Text style={styles.statLabel}>{streakLabel(habit.cadence, progress.streak).split(" ")[1]} in a row</Text>
               </View>
             </View>
-            <Pressable
-              onPress={() => (selected ? checkInOn(selected) : handleCheckIn())}
-              disabled={progress.met || isCheckingIn}
-              style={[styles.checkInButton, progress.met && styles.checkInButtonDone]}
-              accessibilityRole="button"
-            >
-              {isCheckingIn ? (
-                <ActivityIndicator color={colors.onSurfaceInverse} />
-              ) : (
-                <>
-                  <Ionicons name="checkmark" size={18} color={progress.met ? colors.success : colors.onSurfaceInverse} />
-                  <Text style={[styles.checkInText, progress.met && styles.checkInTextDone]}>
-                    {progress.met ? (selected ? `Done ${period}` : progressLabel(habit.cadence, progress)) : "Check in"}
-                  </Text>
-                </>
-              )}
-            </Pressable>
-            {canUndo && (
+            {timer && !selected ? (
+              <HabitTimerPanel timer={timer} left={left} busy={isCheckingIn} onComplete={handleCheckIn} />
+            ) : (
+              <>
               <Pressable
-                onPress={() => (selected ? uncheckOn(selected) : handleUndoLast())}
-                disabled={isCheckingIn}
-                hitSlop={8}
-                style={styles.undoButton}
+                onPress={() => (selected ? checkInOn(selected) : handleCheckIn())}
+                disabled={progress.met || isCheckingIn}
+                style={[styles.checkInButton, progress.met && styles.checkInButtonDone]}
                 accessibilityRole="button"
               >
-                <Ionicons name="arrow-undo-outline" size={15} color={colors.textSecondary} />
-                <Text style={styles.undoText}>{progress.met ? "Uncheck" : "Undo last check-in"}</Text>
+                {isCheckingIn ? (
+                  <ActivityIndicator color={colors.onSurfaceInverse} />
+                ) : (
+                  <>
+                    <Ionicons name="checkmark" size={18} color={progress.met ? colors.success : colors.onSurfaceInverse} />
+                    <Text style={[styles.checkInText, progress.met && styles.checkInTextDone]}>
+                      {progress.met ? (selected ? `Done ${period}` : progressLabel(habit.cadence, progress)) : "Check in"}
+                    </Text>
+                  </>
+                )}
               </Pressable>
+              {minutes !== null && !selected && !progress.met && (
+                <Pressable
+                  onPress={() => startTimer(habit, minutes)}
+                  style={styles.timerButton}
+                  accessibilityRole="button"
+                >
+                  <Ionicons name="timer-outline" size={18} color={colors.accent} />
+                  <Text style={styles.timerText}>Start {minutes}-minute timer</Text>
+                </Pressable>
+              )}
+              {canUndo && (
+                <Pressable
+                  onPress={() => (selected ? uncheckOn(selected) : handleUndoLast())}
+                  disabled={isCheckingIn}
+                  hitSlop={8}
+                  style={styles.undoButton}
+                  accessibilityRole="button"
+                >
+                  <Ionicons name="arrow-undo-outline" size={15} color={colors.textSecondary} />
+                  <Text style={styles.undoText}>{progress.met ? "Uncheck" : "Undo last check-in"}</Text>
+                </Pressable>
+              )}
+              </>
             )}
           </>
         )}
@@ -502,6 +545,22 @@ const styles = StyleSheet.create({
   },
   checkInButtonDone: {
     backgroundColor: colors.successSoft,
+  },
+  timerButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.accent,
+    paddingVertical: 12,
+    marginTop: 10,
+  },
+  timerText: {
+    color: colors.accent,
+    fontSize: type.large,
+    fontWeight: "700",
   },
   undoButton: {
     flexDirection: "row",

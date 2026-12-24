@@ -1,4 +1,4 @@
-import { checkInBody, clearOfEvents, habitsOpenAt, planCheckIns, tasksLeftOn } from "../checkIns";
+import { checkInBody, clearOfEvents, habitsOpenAt, planCheckIns, SPREAD_MINUTES, tasksLeftOn } from "../checkIns";
 import type { HabitRow } from "../../types/habit";
 import type { TaskRow } from "../../types/task";
 
@@ -15,19 +15,41 @@ const checkin = (habitId: string, when: string) => ({ id: when, habit_id: habitI
 const plan = (over: Partial<Parameters<typeof planCheckIns>[0]> = {}) =>
   planCheckIns({ level: "normal", debriefTime: null, habits: [habit("Leetcode")], checkins: [], tasks: [], now: NOW, horizonDays: 1, ...over });
 
+const near = (date: Date, time: string) => {
+  expect(Math.abs(date.getTime() - at(`2026-12-03T${time}:00`).getTime())).toBeLessThanOrEqual(SPREAD_MINUTES * 60_000);
+};
+
 describe("planCheckIns", () => {
   it("checks in a couple of times a day about open habits", () => {
-    expect(plan().map((c) => [c.date, c.title])).toEqual([
-      [at("2026-12-03T13:00:00"), "Midday check-in"],
-      [at("2026-12-03T20:00:00"), "Evening check-in"],
-    ]);
-    expect(plan()[0].body).toBe("Still open: Leetcode. Tap to check off.");
+    const [midday, evening] = plan();
+    near(midday.date, "13:00");
+    near(evening.date, "20:00");
+    expect(midday.body).toContain("Leetcode");
+    expect(evening.body).toContain("Leetcode");
+  });
+
+  it("varies from day to day, but not from one planning to the next", () => {
+    const week = plan({ horizonDays: 7 });
+    expect(plan({ horizonDays: 7 })).toEqual(week);
+    const times = new Set(week.map((c) => `${c.date.getHours()}:${c.date.getMinutes()}`));
+    expect(times.size).toBeGreaterThan(4);
+    expect(new Set(week.map((c) => c.title)).size).toBeGreaterThan(3);
+    expect(new Set(week.map((c) => c.body)).size).toBeGreaterThan(2);
   });
 
   it("has fewer or more by level, and none when off", () => {
-    expect(plan({ level: "light" })).toHaveLength(1);
-    expect(plan({ level: "often" })).toHaveLength(3);
+    const tasks = [item("task", "Pay rent", "2026-12-03T17:00:00")];
+    expect(plan({ level: "light", tasks })).toHaveLength(1);
+    expect(plan({ level: "often", tasks })).toHaveLength(3);
     expect(plan({ level: "off" })).toEqual([]);
+  });
+
+  it("leaves habits out before noon", () => {
+    const morning = plan({ level: "often", horizonDays: 14, tasks: [item("task", "Pay rent", "2026-12-03T17:00:00")] }).filter(
+      (c) => c.date.getHours() < 12
+    );
+    expect(morning.length).toBeGreaterThan(0);
+    expect(morning.map((c) => c.body).join(" ")).not.toContain("Leetcode");
   });
 
   it("stays quiet once everything is done, but not on later days", () => {
@@ -36,20 +58,22 @@ describe("planCheckIns", () => {
   });
 
   it("skips times already past today", () => {
-    expect(plan({ now: at("2026-12-03T14:00:00") }).map((c) => c.title)).toEqual(["Evening check-in"]);
+    const [only, ...rest] = plan({ now: at("2026-12-03T15:00:00") });
+    expect(rest).toEqual([]);
+    near(only.date, "20:00");
   });
 
   it("waits until an event is over, and drops one pushed too late", () => {
-    const lunch = item("event", "Lunch", "2026-12-03T12:30:00");
-    expect(plan({ tasks: [lunch] })[0].date).toEqual(at("2026-12-03T13:40:00"));
-    const concert = item("event", "Concert", "2026-12-03T19:30:00", { duration_minutes: 180 });
-    expect(plan({ tasks: [concert] }).map((c) => c.title)).toEqual(["Midday check-in"]);
+    const lunch = item("event", "Lunch", "2026-12-03T12:00:00", { duration_minutes: 120 });
+    expect(plan({ tasks: [lunch] })[0].date).toEqual(at("2026-12-03T14:10:00"));
+    const concert = item("event", "Concert", "2026-12-03T19:00:00", { duration_minutes: 240 });
+    expect(plan({ tasks: [concert] })).toHaveLength(1);
   });
 
-  it("adds the morning debrief when it's on", () => {
+  it("adds the morning debrief when it's on, without counting habits", () => {
     const [debrief] = plan({ debriefTime: "09:30", tasks: [item("event", "Dinner", "2026-12-03T19:00:00"), item("task", "Pay rent", "2026-12-03T17:00:00")] });
     expect(debrief).toMatchObject({ kind: "debrief", date: at("2026-12-03T09:30:00") });
-    expect(debrief.body).toBe("1 event, 1 task and 1 habit today. Tap to read.");
+    expect(debrief.body).toBe("1 event and 1 task today. Tap to read.");
   });
 
   it("never asks how an event went", () => {
@@ -78,9 +102,14 @@ describe("tasksLeftOn / clearOfEvents / checkInBody", () => {
     expect(clearOfEvents(at("2026-12-03T13:00:00"), events)).toEqual(at("2026-12-03T14:10:00"));
   });
 
-  it("names a couple of habits and counts the rest", () => {
-    expect(checkInBody(["A", "B", "C", "D"], 2)).toBe("Still open: A, B +2 more. 2 tasks left today. Tap to check off.");
-    expect(checkInBody([], 1)).toBe("Habits are done 🎉 1 task left today. Tap to check off.");
-    expect(checkInBody([], 0)).toBeNull();
+  it("puts a streak first in the evening, and says nothing with nothing left", () => {
+    const facts = { part: "evening" as const, key: "k", habitsDone: 0, tasks: [], nextEvent: null };
+    const habits = [{ title: "Read", streak: 0 }, { title: "Walk", streak: 6 }];
+    expect(checkInBody({ ...facts, habits })).toBe("Your 6-day “Walk” streak is on the line.");
+    expect(checkInBody({ ...facts, habits: [] })).toBeNull();
+    expect(checkInBody({ ...facts, part: "morning", habits })).toBeNull();
+    expect(checkInBody({ ...facts, habits: [], habitsDone: 2, tasks: ["Pay rent"] })).toBe(
+      "Habits are done for today 🎉 “Pay rent” is still on your list."
+    );
   });
 });
