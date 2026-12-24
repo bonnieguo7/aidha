@@ -1,7 +1,7 @@
-// The chat is kept on the phone only, and removed on sign out.
+// The chat is kept on the phone only, separately for each account. It outlasts
+// signing out, so it's there on signing back in; Clear chat removes it.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { MAX_MESSAGES, type ChatMessage } from "./chatHistory";
-import { supabase } from "./supabase";
 
 const PREFIX = "chat_history:";
 
@@ -18,10 +18,3 @@ export async function loadChatHistory(userId: string): Promise<ChatMessage[]> {
 export async function saveChatHistory(userId: string, messages: ChatMessage[]): Promise<void> {
   await AsyncStorage.setItem(PREFIX + userId, JSON.stringify(messages.slice(-MAX_MESSAGES))).catch(() => {});
 }
-
-supabase.auth.onAuthStateChange((event) => {
-  if (event !== "SIGNED_OUT") return;
-  AsyncStorage.getAllKeys()
-    .then((keys) => AsyncStorage.multiRemove(keys.filter((k) => k.startsWith(PREFIX))))
-    .catch(() => {});
-});
