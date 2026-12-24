@@ -6,6 +6,7 @@ import { syncHabitReminders } from "./habitReminders";
 import { dayKey, habitProgress, latestCheckinThisPeriod, type HabitProgress } from "./habits";
 import { addCheckin, fetchHabitCheckins, fetchHabits, removeCheckin } from "./habitsApi";
 import { syncHealthHabits } from "./healthSync";
+import { subscribeTimers } from "./habitTimer";
 import type { HabitCheckin, HabitRow } from "../types/habit";
 
 export interface HabitStatus {
@@ -84,6 +85,15 @@ export function useHabits() {
     });
     return () => subscription.remove();
   }, [reload]);
+
+  // A timer that ran out has checked a habit off.
+  useEffect(
+    () =>
+      subscribeTimers((checkedOff) => {
+        if (checkedOff) reload();
+      }),
+    [reload]
+  );
 
   const statuses = useMemo(() => statusesFor(habits, checkins, new Date()), [habits, checkins]);
 

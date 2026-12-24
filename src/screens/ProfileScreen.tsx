@@ -2,17 +2,20 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import BarChart, { type Bar } from "../components/BarChart";
 import CalendarsCard from "../components/CalendarsCard";
 import FreshDeparturesCard from "../components/FreshDeparturesCard";
 import GoogleCalendarCard from "../components/GoogleCalendarCard";
 import MorningCheckInCard from "../components/MorningCheckInCard";
-import { monthlyCounts, weeklyCounts, type PeriodCount } from "../lib/accomplishments";
+import WeekRecapCard from "../components/WeekRecapCard";
+import { monthlyCounts, startOfWeek, weeklyCounts, type PeriodCount } from "../lib/accomplishments";
 import { useAuth } from "../lib/AuthContext";
 import { confirmSignOut } from "../lib/confirmDelete";
-import { countUndatedCompletions, fetchCompletionTimes } from "../lib/fetchAccomplishments";
+import { countUndatedCompletions, fetchCompletedItems, fetchCompletionTimes } from "../lib/fetchAccomplishments";
 import { colors, radius, type } from "../lib/theme";
+import { weekRecap, type WeekRecap } from "../lib/weekRecap";
+import WelcomeScreen from "./WelcomeScreen";
 import type { TasksStackParamList } from "../navigation/types";
 
 type Props = NativeStackScreenProps<TasksStackParamList, "ProfileHome">;
@@ -24,6 +27,7 @@ interface History {
   weeks: PeriodCount[];
   months: PeriodCount[];
   undated: number;
+  recap: WeekRecap;
 }
 
 const tasksText = (n: number) => `${n} done`;
@@ -52,6 +56,7 @@ export default function ProfileScreen({ navigation }: Props) {
   const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
   const loadId = useRef(0);
   const [reloadToken, setReloadToken] = useState(0);
+  const [showHistory, setShowHistory] = useState(false);
 
   const load = useCallback(async () => {
     const id = ++loadId.current;
@@ -61,9 +66,15 @@ export default function ProfileScreen({ navigation }: Props) {
     // One query covering whichever window reaches further back.
     const since = new Date(Math.min(weeks[0].start.getTime(), months[0].start.getTime()));
 
-    const [times, undated] = await Promise.all([fetchCompletionTimes(since), countUndatedCompletions()]);
+    const monday = startOfWeek(now);
+    const nextMonday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 7);
+    const [times, undated, items] = await Promise.all([
+      fetchCompletionTimes(since),
+      countUndatedCompletions(),
+      fetchCompletedItems(monday, nextMonday),
+    ]);
     if (id !== loadId.current) return;
-    if (!times) {
+    if (!times || !items) {
       setError("Couldn't load your progress. Pull down to try again.");
       return;
     }
@@ -72,6 +83,7 @@ export default function ProfileScreen({ navigation }: Props) {
       weeks: weeklyCounts(times, now, WEEKS),
       months: monthlyCounts(times, now, MONTHS),
       undated: undated ?? 0,
+      recap: weekRecap(items, times, now),
     });
   }, []);
 
@@ -89,6 +101,8 @@ export default function ProfileScreen({ navigation }: Props) {
   }
 
   const email = session?.user.email ?? "";
+
+  const [previewWelcome, setPreviewWelcome] = useState(false);
 
   async function handleSignOut() {
     if (await confirmSignOut()) signOut();
@@ -120,21 +134,7 @@ export default function ProfileScreen({ navigation }: Props) {
         </View>
       </View>
 
-      {session && (
-        <>
-          <Text style={styles.sectionTitle}>Check-ins</Text>
-          <MorningCheckInCard userId={session.user.id} reloadToken={reloadToken} />
-        </>
-      )}
-
-      <Text style={styles.sectionTitle}>Calendars</Text>
-      <CalendarsCard />
-      <View style={styles.cardGap} />
-      <GoogleCalendarCard />
-
-      <FreshDeparturesCard titleStyle={styles.sectionTitle} />
-
-      <Text style={styles.sectionTitle}>Tasks & habits done</Text>
+      <Text style={styles.sectionTitle}>Your week</Text>
 
       {error && (
         <Pressable onPress={handleRefresh} accessibilityRole="button">
@@ -150,45 +150,73 @@ export default function ProfileScreen({ navigation }: Props) {
         )
       ) : (
         <>
-          <View style={styles.tiles}>
-            <StatTile
-              label="This week"
-              value={history.weeks[WEEKS - 1].count}
-              onPress={() => showTasks("This week", history.weeks[WEEKS - 1])}
-            />
-            <StatTile
-              label="This month"
-              value={history.months[MONTHS - 1].count}
-              onPress={() => showTasks("This month", history.months[MONTHS - 1])}
-            />
-          </View>
+          <WeekRecapCard recap={history.recap} onSeeAll={() => showTasks("This week", history.weeks[WEEKS - 1])} />
 
-          <HistoryCard
-            title="Weekly"
-            periods={history.weeks}
-            selected={selectedWeek ?? WEEKS - 1}
-            onSelect={(i) => setSelectedWeek(i === WEEKS - 1 ? null : i)}
-            name={weekName}
-            onShowTasks={showTasks}
-            axisLabel={(p) => `${p.start.getMonth() + 1}/${p.start.getDate()}`}
-          />
-          <HistoryCard
-            title="Monthly"
-            periods={history.months}
-            selected={selectedMonth ?? MONTHS - 1}
-            onSelect={(i) => setSelectedMonth(i === MONTHS - 1 ? null : i)}
-            name={monthName}
-            onShowTasks={showTasks}
-            axisLabel={(p) => p.start.toLocaleDateString(undefined, { month: "short" })}
-          />
+          <Pressable
+            onPress={() => setShowHistory((shown) => !shown)}
+            style={styles.historyToggle}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showHistory }}
+          >
+            <Text style={styles.seeTasksText}>{showHistory ? "Hide history" : "See history"}</Text>
+            <Ionicons name={showHistory ? "chevron-up" : "chevron-down"} size={16} color={colors.accent} />
+          </Pressable>
 
-          {history.undated > 0 && (
-            <Text style={styles.footnote}>
-              {history.undated === 1
-                ? "1 task you completed earlier isn't shown - Aidha didn't record when it was done."
-                : `${history.undated} tasks you completed earlier aren't shown - Aidha didn't record when they were done.`}
-            </Text>
+          {showHistory && (
+            <>
+              <HistoryCard
+                title="Weekly"
+                periods={history.weeks}
+                selected={selectedWeek ?? WEEKS - 1}
+                onSelect={(i) => setSelectedWeek(i === WEEKS - 1 ? null : i)}
+                name={weekName}
+                onShowTasks={showTasks}
+                axisLabel={(p) => `${p.start.getMonth() + 1}/${p.start.getDate()}`}
+              />
+              <HistoryCard
+                title="Monthly"
+                periods={history.months}
+                selected={selectedMonth ?? MONTHS - 1}
+                onSelect={(i) => setSelectedMonth(i === MONTHS - 1 ? null : i)}
+                name={monthName}
+                onShowTasks={showTasks}
+                axisLabel={(p) => p.start.toLocaleDateString(undefined, { month: "short" })}
+              />
+              {history.undated > 0 && (
+                <Text style={styles.footnote}>
+                  {history.undated === 1
+                    ? "1 task you completed earlier isn't shown - Aidha didn't record when it was done."
+                    : `${history.undated} tasks you completed earlier aren't shown - Aidha didn't record when they were done.`}
+                </Text>
+              )}
+            </>
           )}
+        </>
+      )}
+
+      {session && (
+        <>
+          <Text style={styles.sectionTitle}>Check-ins</Text>
+          <MorningCheckInCard userId={session.user.id} reloadToken={reloadToken} />
+        </>
+      )}
+
+      <Text style={styles.sectionTitle}>Calendars</Text>
+      <CalendarsCard />
+      <View style={styles.cardGap} />
+      <GoogleCalendarCard />
+
+      <FreshDeparturesCard titleStyle={styles.sectionTitle} />
+
+      {/* Only while developing: the welcome otherwise shows just once, to new accounts. */}
+      {__DEV__ && (
+        <>
+          <Pressable onPress={() => setPreviewWelcome(true)} style={styles.signOut} accessibilityRole="button">
+            <Text style={styles.signOutText}>Preview welcome screens</Text>
+          </Pressable>
+          <Modal visible={previewWelcome} animationType="slide">
+            {previewWelcome && <WelcomeScreen onDone={() => setPreviewWelcome(false)} />}
+          </Modal>
         </>
       )}
 
@@ -200,24 +228,6 @@ export default function ProfileScreen({ navigation }: Props) {
         <Text style={styles.signOutText}>Sign out</Text>
       </Pressable>
     </ScrollView>
-  );
-}
-
-function StatTile({ label, value, onPress }: { label: string; value: number; onPress: () => void }) {
-  return (
-    <Pressable
-      style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${label}: ${value} tasks and habit check-ins done`}
-      accessibilityHint="Shows what you did"
-    >
-      <Text style={styles.tileValue}>{value}</Text>
-      <View style={styles.tileFooter}>
-        <Text style={styles.tileLabel}>{label}</Text>
-        <Ionicons name="chevron-forward" size={14} color={colors.textMuted} />
-      </View>
-    </Pressable>
   );
 }
 
@@ -334,6 +344,14 @@ const styles = StyleSheet.create({
     marginTop: 24,
     marginBottom: 10,
   },
+  historyToggle: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    minHeight: 44,
+    marginTop: 4,
+  },
   loading: {
     paddingVertical: 40,
   },
@@ -341,35 +359,6 @@ const styles = StyleSheet.create({
     color: colors.danger,
     fontSize: type.body,
     marginBottom: 12,
-  },
-  tiles: {
-    flexDirection: "row",
-    gap: 12,
-  },
-  tile: {
-    flex: 1,
-    backgroundColor: colors.surface,
-    borderRadius: radius.medium,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-  },
-  tileValue: {
-    fontSize: type.heading,
-    fontWeight: "800",
-    color: colors.textPrimary,
-    fontVariant: ["tabular-nums"],
-  },
-  tileFooter: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: 2,
-  },
-  tileLabel: {
-    fontSize: type.caption,
-    color: colors.textSecondary,
   },
   pressed: {
     opacity: 0.6,

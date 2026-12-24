@@ -44,23 +44,33 @@ export default function CheckInPanel() {
   }
 
   const open = statuses.filter((s) => !s.progress.met).length;
+  // Habits wait until the afternoon.
+  const morning = new Date().getHours() < 12;
 
   return (
     <View>
       <View style={styles.bubble}>
         <Text style={styles.text}>
           {greeting(new Date())} 👋{" "}
-          {open > 0 ? "How are your habits going? Tick off what you've done." : "Your habits are all done for now."}
+          {morning
+            ? tasks.length > 0
+              ? "Here's where today stands."
+              : "Nothing due today so far."
+            : open > 0
+              ? "How are your habits going? Tick off what you've done."
+              : "Your habits are all done for now."}
         </Text>
       </View>
       {error && <Text style={styles.error}>{error}</Text>}
-      <HabitChecklist
-        statuses={statuses}
-        busyIds={busyIds}
-        onCheckIn={(habit) => run(checkIn, habit)}
-        onUncheck={(habit) => run(uncheck, habit)}
-        onOpen={(habit) => navigation.navigate("Habits", { screen: "HabitDetail", params: { habit }, initial: false })}
-      />
+      {!morning && (
+        <HabitChecklist
+          statuses={statuses}
+          busyIds={busyIds}
+          onCheckIn={(habit) => run(checkIn, habit)}
+          onUncheck={(habit) => run(uncheck, habit)}
+          onOpen={(habit) => navigation.navigate("Habits", { screen: "HabitDetail", params: { habit }, initial: false })}
+        />
+      )}
       {tasks.length > 0 && (
         <View style={styles.bubble}>
           <Text style={styles.text}>

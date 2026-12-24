@@ -6,7 +6,7 @@ export function confirmDelete(message: string): Promise<boolean> {
 }
 
 export function confirmSignOut(): Promise<boolean> {
-  return confirm("Sign out?", "You'll need your email and password to sign back in.", "Sign out");
+  return confirm("Sign out?", "Your tasks and habits will be here when you sign back in.", "Sign out");
 }
 
 function confirm(title: string, message: string, action: string): Promise<boolean> {
