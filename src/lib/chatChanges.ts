@@ -34,11 +34,15 @@ export function snapshotFrom(
   tasks: TaskRow[],
   habits: HabitRow[],
   checkins: HabitCheckin[],
-  now: Date
+  now: Date,
+  // Tasks the conversation is about, which are listed even when there are many.
+  pinned: string[] = []
 ): ChatSnapshot {
-  const ordered = [...tasks]
-    .sort((a, b) => (a.datetime ?? "9999").localeCompare(b.datetime ?? "9999"))
-    .slice(0, MAX_ITEMS);
+  const sorted = [...tasks].sort((a, b) => (a.datetime ?? "9999").localeCompare(b.datetime ?? "9999"));
+  const chosen = new Set(
+    [...sorted.filter((t) => pinned.includes(t.id)), ...sorted.filter((t) => !pinned.includes(t.id))].slice(0, MAX_ITEMS)
+  );
+  const ordered = sorted.filter((t) => chosen.has(t));
   const taskRefs = new Map(ordered.map((t, i) => [`t${i + 1}`, t]));
   const habitRefs = new Map(habits.slice(0, MAX_HABITS).map((h, i) => [`h${i + 1}`, h]));
 
@@ -64,7 +68,7 @@ export function snapshotFrom(
 }
 
 // Null if the user's items can't be loaded; the chat then just creates new ones.
-export async function loadChatSnapshot(): Promise<ChatSnapshot | null> {
+export async function loadChatSnapshot(pinned: string[] = []): Promise<ChatSnapshot | null> {
   const now = new Date();
   const [tasks, habits, checkins] = await Promise.all([
     supabase.from("tasks").select("*").eq("is_completed", false),
@@ -72,7 +76,7 @@ export async function loadChatSnapshot(): Promise<ChatSnapshot | null> {
     fetchHabitCheckins(lookback(now)),
   ]);
   if (tasks.error || !habits.data || !checkins) return null;
-  return snapshotFrom((tasks.data ?? []) as TaskRow[], habits.data, checkins, now);
+  return snapshotFrom((tasks.data ?? []) as TaskRow[], habits.data, checkins, now, pinned);
 }
 
 function dayWords(day: Date, now: Date): string {
@@ -115,6 +119,9 @@ export function describeChange(change: ChatChange, snapshot: ChatSnapshot, now: 
       detail: task.recurring_frequency ? "The next one will be scheduled" : null,
     };
   }
+  if (change.action === "rename") {
+    return { action: change.action, label: "Rename", title: task.title, detail: `To "${change.title}"` };
+  }
   const next = new Date(localNaiveToUtcIso(change.datetime));
   const before = task.datetime ? new Date(task.datetime) : null;
   const words = (d: Date) => `${dayWords(d, now)} at ${clock(d)}`;
@@ -132,6 +139,19 @@ export interface ApplyResult {
   failed: string[];
   completedTasks: TaskRow[];
   checkins: { habit: HabitRow; progress: HabitProgress; today: boolean }[];
+}
+
+// Reminders are best-effort: the change itself has already been saved.
+async function refreshReminders(task: TaskRow): Promise<void> {
+  try {
+    const updated = await syncDueNotification(task);
+    if (updated.location_raw_text) {
+      const location = await getCurrentUserLocation();
+      if (location) await updateDepartureForTask(updated, location);
+    }
+  } catch (err) {
+    console.error("applyChanges: reminder update failed", err);
+  }
 }
 
 // Carries out confirmed changes one at a time, with the same side effects as
@@ -181,6 +201,17 @@ export async function applyChanges(changes: ChatChange[], snapshot: ChatSnapshot
       continue;
     }
 
+    if (change.action === "rename") {
+      const { data, error } = await supabase.from("tasks").update({ title: change.title }).eq("id", task.id).select().single();
+      if (error || !data) {
+        result.failed.push(`Couldn't rename ${task.title}`);
+        continue;
+      }
+      result.done.push(`Renamed ${task.title} to ${change.title}`);
+      await refreshReminders(data as TaskRow);
+      continue;
+    }
+
     const datetime = localNaiveToUtcIso(change.datetime);
     const { data, error } = await supabase
       .from("tasks")
@@ -195,16 +226,7 @@ export async function applyChanges(changes: ChatChange[], snapshot: ChatSnapshot
     }
     const when = new Date(datetime);
     result.done.push(`Moved ${task.title} to ${dayWords(when, now)} at ${clock(when)}`);
-    // Reminders are best-effort: the move itself has already been saved.
-    try {
-      let updated = await syncDueNotification(data as TaskRow);
-      if (updated.location_raw_text) {
-        const location = await getCurrentUserLocation();
-        if (location) updated = await updateDepartureForTask(updated, location);
-      }
-    } catch (err) {
-      console.error("applyChanges: reminder update failed", err);
-    }
+    await refreshReminders(data as TaskRow);
   }
 
   if (habitsChanged) refreshHabitReminders();

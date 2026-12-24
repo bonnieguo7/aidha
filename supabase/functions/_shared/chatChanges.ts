@@ -32,7 +32,8 @@ export type ChatChange =
   // `date` is the local "YYYY-MM-DD" the habit was done on.
   | { action: "check_in"; ref: string; date: string }
   // `datetime` is the new local "YYYY-MM-DDTHH:mm:ss".
-  | { action: "reschedule"; ref: string; datetime: string };
+  | { action: "reschedule"; ref: string; datetime: string }
+  | { action: "rename"; ref: string; title: string };
 
 const PERIOD = { daily: "today", weekly: "this week", monthly: "this month" } as const;
 
@@ -76,7 +77,7 @@ export function validateChanges(raw: unknown, context: ChatContext, today: strin
   const changes: ChatChange[] = [];
   for (const entry of raw) {
     if (!entry || typeof entry !== "object") continue;
-    const { action, ref, date, datetime } = entry as Record<string, unknown>;
+    const { action, ref, date, datetime, title } = entry as Record<string, unknown>;
     if (typeof ref !== "string") continue;
 
     let change: ChatChange | null = null;
@@ -88,6 +89,9 @@ export function validateChanges(raw: unknown, context: ChatContext, today: strin
     } else if (action === "reschedule" && items.has(ref) && typeof datetime === "string") {
       const match = DATETIME.exec(datetime);
       if (match && isRealDate(match[1].slice(0, 10))) change = { action, ref, datetime: `${match[1]}:00` };
+    } else if (action === "rename" && items.has(ref) && typeof title === "string") {
+      const name = title.trim().slice(0, 200);
+      if (name && name !== context.items.find((i) => i.ref === ref)!.title) change = { action, ref, title: name };
     }
     if (!change) continue;
 

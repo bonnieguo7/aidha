@@ -43,7 +43,7 @@ Notifications.setNotificationHandler({
 
 const TAB_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
   Today: "home-outline",
-  Tasks: "list-outline",
+  Tasks: "calendar-outline",
   "New Task": "add-circle-outline",
   Habits: "flame-outline",
   Profile: "person-outline",
@@ -85,7 +85,7 @@ function TodayStackNavigator() {
 function TaskListStackNavigator() {
   return (
     <TaskListStack.Navigator screenOptions={screenOptions}>
-      <TaskListStack.Screen name="TaskList" component={TaskListScreen} options={{ title: "Tasks" }} />
+      <TaskListStack.Screen name="TaskList" component={TaskListScreen} options={{ title: "Schedule" }} />
       <TaskListStack.Screen name="DaySchedule" component={DayScheduleScreen} options={{ title: "Day View" }} />
       <TaskListStack.Screen name="Archive" component={ArchiveScreen} />
       <TaskListStack.Screen name="EditTask" component={EditTaskScreen} />
@@ -161,8 +161,9 @@ function AppNavigator() {
     <NavigationContainer ref={navigationRef} onReady={() => setNavigationReady(true)}>
       <Tab.Navigator initialRouteName="Today" screenOptions={tabScreenOptions}>
         <Tab.Screen name="Today" component={TodayStackNavigator} options={{ headerShown: false }} />
-        <Tab.Screen name="Tasks" component={TaskListStackNavigator} options={{ headerShown: false }} />
-        <Tab.Screen name="New Task" component={NewTaskScreen} options={{ tabBarLabel: "New" }} />
+        {/* Holds tasks and events; the route keeps its old name. */}
+        <Tab.Screen name="Tasks" component={TaskListStackNavigator} options={{ headerShown: false, tabBarLabel: "Schedule" }} />
+        <Tab.Screen name="New Task" component={NewTaskScreen} options={{ tabBarLabel: "New", headerTitle: "Ask Aidha" }} />
         <Tab.Screen name="Habits" component={HabitsStackNavigator} options={{ headerShown: false }} />
         <Tab.Screen name="Profile" component={ProfileStackNavigator} options={{ headerShown: false }} />
       </Tab.Navigator>

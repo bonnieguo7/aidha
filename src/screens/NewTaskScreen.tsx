@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useNavigation, useRoute, type NavigationProp, type ParamListBase } from "@react-navigation/native";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -15,6 +15,20 @@ import {
 } from "react-native";
 import { useAccomplishments } from "../lib/AccomplishmentsContext";
 import { useAuth } from "../lib/AuthContext";
+import {
+  addMessage,
+  closeAbandoned,
+  mergeHistory,
+  pausedBetween,
+  referencedTaskIds,
+  requestStart,
+  savedNote,
+  sittingStart,
+  stampLabel,
+  toTurns,
+  type ChatMessage,
+} from "../lib/chatHistory";
+import { loadChatHistory, saveChatHistory } from "../lib/chatHistoryStore";
 import { applyChanges, describeChange, loadChatSnapshot, type ChangeLine, type ChatChange, type ChatSnapshot } from "../lib/chatChanges";
 import { localIsoNow, localNaiveToUtcIso } from "../lib/localDatetime";
 import { getCurrentUserLocation } from "../lib/locationPermission";
@@ -28,7 +42,7 @@ import { updateDepartureForTask } from "../lib/scheduleDeparture";
 import { supabase } from "../lib/supabase";
 import { syncDueNotification } from "../lib/syncDueNotification";
 import { colors, radius, type } from "../lib/theme";
-import type { ConversationTurn, ParsedTask, ParseTaskResponse, TaskRow } from "../types/task";
+import type { ParsedTask, ParseTaskResponse, TaskRow } from "../types/task";
 import ChangesCard from "../components/ChangesCard";
 import ChatSummary from "../components/ChatSummary";
 import CheckInPanel from "../components/CheckInPanel";
@@ -50,7 +64,24 @@ export default function NewTaskScreen() {
   // This tab sits beside the Today/Tasks stacks rather than inside one, so
   // reaching a task's detail screen is a cross-navigator call (see openSavedTask).
   const navigation = useNavigation<NavigationProp<ParamListBase>>();
-  const [messages, setMessages] = useState<ConversationTurn[]>([]);
+  // Kept on the phone between visits.
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [isLoaded, setIsLoaded] = useState(false);
+  const userId = session?.user.id;
+  useEffect(() => {
+    if (!userId) return;
+    loadChatHistory(userId).then((stored) => {
+      // Only a fresh start closes what was left unfinished.
+      setMessages((onScreen) => {
+        const merged = mergeHistory(stored, onScreen);
+        return onScreen.length === 0 ? closeAbandoned(merged) : merged;
+      });
+      setIsLoaded(true);
+    });
+  }, [userId]);
+  useEffect(() => {
+    if (userId && isLoaded) saveChatHistory(userId, messages);
+  }, [userId, isLoaded, messages]);
   const [draft, setDraft] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -79,10 +110,9 @@ export default function NewTaskScreen() {
   // Changes to existing items the AI proposed, waiting for Confirm.
   const [pending, setPending] = useState<{ changes: ChatChange[]; lines: ChangeLine[]; snapshot: ChatSnapshot } | null>(null);
   const [isApplying, setIsApplying] = useState(false);
-  // Where the conversation the AI sees begins: after changes are confirmed or
-  // cancelled, the earlier turns stay on screen but aren't sent again, so a
-  // finished request can't be acted on twice.
-  const historyStart = useRef(0);
+  // Where today's sitting starts in the scroll, below the earlier history.
+  const anchorY = useRef(0);
+  const showAnchor = useRef(false);
   const chatScroll = useRef<ScrollView>(null);
   // Bumped when the chat changes something, so the summary rebuilds.
   const [summaryToken, setSummaryToken] = useState(0);
@@ -106,6 +136,7 @@ export default function NewTaskScreen() {
   useEffect(() => {
     if (!params?.at) return;
     resetScreen();
+    showAnchor.current = true;
     setShowCheckIn(params.open === "checkin");
     // Runs once per tapped notification.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -146,7 +177,10 @@ export default function NewTaskScreen() {
   // Shared by both a typed reply and a tapped suggestion - either way, the
   // new turn already has its content decided by the caller, this just sends
   // the updated conversation and handles whatever comes back.
-  async function sendMessages(nextMessages: ConversationTurn[]) {
+  async function sendMessages(nextMessages: ChatMessage[]) {
+    const reply = (content: string, extra: Partial<ChatMessage> = {}) =>
+      setMessages(addMessage(nextMessages, { role: "assistant", content, ...extra }));
+    showAnchor.current = false;
     setError(null);
     setSuggestions([]);
     setIsFindingPlaces(false);
@@ -157,10 +191,13 @@ export default function NewTaskScreen() {
     try {
       // What the user already has, so a reply can act on it ("paid rent"). If
       // it can't be loaded the chat still creates new things.
-      const snapshot = await loadChatSnapshot().catch(() => null);
+      const snapshot = await loadChatSnapshot(referencedTaskIds(nextMessages)).catch(() => null);
+      const refs = new Map(snapshot ? [...snapshot.tasks].map(([ref, task]) => [task.id, ref]) : []);
+      const { turns, openFrom } = toTurns(nextMessages, (id) => refs.get(id), new Date());
       const { data, error: fnError } = await supabase.functions.invoke("parse-task", {
         body: {
-          messages: nextMessages.slice(historyStart.current),
+          messages: turns,
+          open_from: openFrom,
           current_datetime: localIsoNow(),
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           ...(snapshot ? { context: snapshot.context } : {}),
@@ -168,6 +205,8 @@ export default function NewTaskScreen() {
       });
 
       if (fnError) throw fnError;
+      // The chat was cleared or discarded while this was on its way.
+      if (thisQuestion !== questionId.current) return;
       const response = data as ParseTaskResponse;
 
       if (response.type === "question") {
@@ -189,21 +228,21 @@ export default function NewTaskScreen() {
         } else {
           setSuggestions((response.suggestions ?? []).map((text) => ({ text })));
         }
-        setMessages([...nextMessages, { role: "assistant", content: response.question }]);
+        reply(response.question);
       } else if (response.type === "changes") {
         const now = new Date();
         const usable = snapshot ? response.changes.filter((c) => describeChange(c, snapshot, now)) : [];
         if (!snapshot || usable.length === 0) {
-          setMessages([...nextMessages, { role: "assistant", content: "I couldn't match that to anything on your list." }]);
+          reply("I couldn't match that to anything on your list.");
         } else {
           setPending({ changes: usable, lines: usable.map((c) => describeChange(c, snapshot, now)!), snapshot });
-          setMessages([...nextMessages, { role: "assistant", content: "Here's what I'll change:" }]);
+          reply("Here's what I'll change:", { proposal: true });
         }
       } else {
         setResult(response.data);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to parse task.");
+      if (thisQuestion === questionId.current) setError(err instanceof Error ? err.message : "Failed to parse task.");
     } finally {
       setIsSending(false);
     }
@@ -211,7 +250,7 @@ export default function NewTaskScreen() {
 
   function handleSend() {
     if (!draft.trim()) return;
-    const nextMessages: ConversationTurn[] = [...messages, { role: "user", content: draft.trim() }];
+    const nextMessages = addMessage(messages, { role: "user", content: draft.trim() });
     setMessages(nextMessages);
     setDraft("");
     sendMessages(nextMessages);
@@ -220,20 +259,16 @@ export default function NewTaskScreen() {
   function handleSuggestionSelect(suggestion: string) {
     questionId.current += 1;
     setIsFindingPlaces(false);
-    const nextMessages: ConversationTurn[] = [...messages, { role: "user", content: suggestion }];
+    const nextMessages = addMessage(messages, { role: "user", content: suggestion });
     setMessages(nextMessages);
     setDraft("");
     sendMessages(nextMessages);
   }
 
   // Closes off a proposed change with a reply from Aidha.
-  function finishChanges(reply: string) {
+  function finishChanges(reply: string, taskIds: string[] = []) {
     setPending(null);
-    setMessages((prev) => {
-      const next: ConversationTurn[] = [...prev, { role: "assistant", content: reply }];
-      historyStart.current = next.length;
-      return next;
-    });
+    setMessages((prev) => addMessage(prev, { role: "assistant", content: reply, closes: true, taskIds }));
   }
 
   async function handleConfirmChanges() {
@@ -247,7 +282,8 @@ export default function NewTaskScreen() {
       else refreshAccomplishments();
     }
     setSummaryToken((n) => n + 1);
-    finishChanges([...outcome.done, ...outcome.failed].join("\n") || "Nothing needed changing.");
+    const changed = pending.changes.flatMap((c) => pending.snapshot.tasks.get(c.ref)?.id ?? []);
+    finishChanges([...outcome.done, ...outcome.failed].join("\n") || "Nothing needed changing.", changed);
   }
 
   // Saves a finished task and sets up its reminders. Shared by the AI chat flow
@@ -334,11 +370,9 @@ export default function NewTaskScreen() {
     navigation.navigate("Tasks", { screen: "EditTask", params: { task }, initial: false });
   }
 
-  function resetScreen() {
-    setShowCheckIn(false);
-    historyStart.current = 0;
+  // Drops whatever is half done. The conversation itself stays.
+  function clearDraft() {
     setPending(null);
-    setMessages([]);
     setResult(null);
     setPickedPlace(null);
     setDraft("");
@@ -351,12 +385,55 @@ export default function NewTaskScreen() {
     setManualTask(createBlankTask());
   }
 
+  function resetScreen() {
+    setShowCheckIn(false);
+    clearDraft();
+    setMessages((prev) => closeAbandoned(prev));
+  }
+
+  function noteSaved(task: TaskRow) {
+    setMessages((prev) => addMessage(prev, { role: "assistant", content: savedNote(task), closes: true, taskIds: [task.id] }));
+  }
+
+  function confirmClearChat() {
+    Alert.alert("Clear chat?", "Your tasks and events stay. Only the conversation is removed.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Clear",
+        style: "destructive",
+        onPress: () => {
+          setShowCheckIn(false);
+          clearDraft();
+          setMessages([]);
+        },
+      },
+    ]);
+  }
+
+  const canClear = messages.length > 0 && !isSaving && !isApplying;
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: canClear
+        ? () => (
+            <Pressable onPress={confirmClearChat} hitSlop={8} style={styles.clearButton} accessibilityRole="button">
+              <Text style={styles.clearText}>Clear chat</Text>
+            </Pressable>
+          )
+        : undefined,
+    });
+    // confirmClearChat only uses setters and refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navigation, canClear]);
+
   async function handleSave() {
     if (!shownResult || isFindingPlace) return;
-    const firstMessage = messages.find((m) => m.role === "user")?.content ?? "";
+    const last = messages[messages.length - 1];
+    const request = last ? messages.slice(requestStart(messages, new Date(last.at))) : [];
+    const firstMessage = request.find((m) => m.role === "user")?.content ?? shownResult.title;
     const saved = await saveTask(shownResult, firstMessage, chosenPlace);
     if (saved) {
-      resetScreen();
+      clearDraft();
+      noteSaved(saved);
       openSavedTask(saved);
     }
   }
@@ -367,16 +444,44 @@ export default function NewTaskScreen() {
     // There's no message to record as the original input, so the title stands in.
     const saved = await saveTask(task, task.title);
     if (saved) {
-      resetScreen();
+      clearDraft();
+      noteSaved(saved);
       openSavedTask(saved);
     }
   }
 
   function handleStartOver() {
-    resetScreen();
+    clearDraft();
+    setMessages((prev) => addMessage(prev, { role: "assistant", content: "Okay, I dropped that one.", closes: true }));
   }
 
   const showSuggestions = (suggestions.length > 0 || isFindingPlaces) && !isSending;
+
+  // Earlier sittings are above the summary; this one carries on below it.
+  const now = new Date();
+  const split = sittingStart(messages, now);
+  const earlier = messages.slice(0, split);
+  const current = messages.slice(split);
+  const inProgress = current.length > 0 || Boolean(result) || Boolean(pending) || isSending;
+
+  function settleScroll() {
+    if (messages.length === 0) return;
+    // A check-in can be long, so it's shown from its top.
+    if (showCheckIn && showAnchor.current) chatScroll.current?.scrollTo({ y: anchorY.current, animated: false });
+    else chatScroll.current?.scrollToEnd({ animated: true });
+  }
+
+  function bubble(message: ChatMessage) {
+    return message.role === "user" ? (
+      <View style={[styles.bubble, styles.bubbleUser]}>
+        <Text style={styles.bubbleTextUser}>{message.content}</Text>
+      </View>
+    ) : (
+      <AssistantBubble>
+        <Text style={styles.bubbleTextAssistant}>{message.content}</Text>
+      </AssistantBubble>
+    );
+  }
 
   if (isManual) {
     return (
@@ -406,7 +511,7 @@ export default function NewTaskScreen() {
         </ScrollView>
 
         <View style={styles.manualActionsBar}>
-          <Pressable accessibilityRole="button" onPress={resetScreen} disabled={isSaving} hitSlop={8}>
+          <Pressable accessibilityRole="button" onPress={clearDraft} disabled={isSaving} hitSlop={8}>
             <Text style={styles.secondaryButtonText}>Cancel</Text>
           </Pressable>
           <Pressable
@@ -435,24 +540,40 @@ export default function NewTaskScreen() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
     >
+      <View style={styles.pinned}>
+        <ChatSummary key={params?.at} reloadToken={summaryToken} startOpen={params?.open === "debrief"} />
+      </View>
       <ScrollView
         ref={chatScroll}
         contentContainerStyle={styles.chatContent}
         keyboardShouldPersistTaps="handled"
-        // Keeps the newest reply in view - the summary above can be long.
-        onContentSizeChange={() => {
-          if (messages.length > 0) chatScroll.current?.scrollToEnd({ animated: true });
-        }}
+        // Keeps the newest reply in view, including when the summary or the
+        // keyboard takes up room.
+        onContentSizeChange={settleScroll}
+        onLayout={settleScroll}
       >
-        {showCheckIn ? <CheckInPanel key={summaryToken} /> : (
-          <ChatSummary key={params?.at} reloadToken={summaryToken} startOpen={params?.open === "debrief"} />
-        )}
+        {earlier.map((message, index) => (
+          <View key={`${message.at}${message.role}`}>
+            {(index === 0 || pausedBetween(earlier[index - 1], message)) && (
+              <Text style={styles.stamp}>{stampLabel(message.at, now)}</Text>
+            )}
+            {bubble(message)}
+          </View>
+        ))}
+
+        <View
+          onLayout={(event) => {
+            anchorY.current = Math.max(0, event.nativeEvent.layout.y - 8);
+            settleScroll();
+          }}
+        />
+        {showCheckIn && <CheckInPanel key={summaryToken} />}
 
         <AssistantBubble>
           <Text style={styles.bubbleTextAssistant}>{OPENING_QUESTION}</Text>
         </AssistantBubble>
 
-        {messages.length === 0 && !result && !isSending && (
+        {!inProgress && (
           <>
             <Pressable accessibilityRole="button" onPress={() => setIsManual(true)} style={styles.manualEntry} hitSlop={8}>
               <Ionicons name="create-outline" size={16} color={colors.accent} />
@@ -473,17 +594,9 @@ export default function NewTaskScreen() {
           </>
         )}
 
-        {messages.map((message, index) =>
-          message.role === "user" ? (
-            <View key={index} style={[styles.bubble, styles.bubbleUser]}>
-              <Text style={styles.bubbleTextUser}>{message.content}</Text>
-            </View>
-          ) : (
-            <AssistantBubble key={index}>
-              <Text style={styles.bubbleTextAssistant}>{message.content}</Text>
-            </AssistantBubble>
-          )
-        )}
+        {current.map((message) => (
+          <View key={`${message.at}${message.role}`}>{bubble(message)}</View>
+        ))}
 
         {isSending && (
           <AssistantBubble>
@@ -571,7 +684,7 @@ export default function NewTaskScreen() {
             hitSlop={4}
             accessibilityRole="button"
           >
-            <Text style={styles.secondaryButtonText}>Discard and start over</Text>
+            <Text style={styles.secondaryButtonText}>Discard</Text>
           </Pressable>
         </View>
       ) : (
@@ -605,7 +718,7 @@ export default function NewTaskScreen() {
           <View style={[styles.inputBar, showSuggestions && styles.inputBarUnderSuggestions]}>
             <TextInput
               style={styles.replyInput}
-              placeholder={suggestions.length > 0 ? "Or type your own..." : messages.length === 0 ? "e.g. Dentist Friday at 3" : "Reply..."}
+              placeholder={suggestions.length > 0 ? "Or type your own..." : current.length === 0 ? "e.g. Dentist Friday at 3" : "Reply..."}
               placeholderTextColor={colors.textMuted}
               value={draft}
               onChangeText={setDraft}
@@ -632,9 +745,29 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
+  pinned: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
   chatContent: {
     padding: 16,
     paddingBottom: 24,
+  },
+  clearButton: {
+    paddingHorizontal: 16,
+  },
+  clearText: {
+    fontSize: type.body,
+    color: colors.accent,
+  },
+  stamp: {
+    alignSelf: "center",
+    fontSize: type.caption,
+    color: colors.textMuted,
+    marginTop: 6,
+    marginBottom: 10,
   },
   bubble: {
     borderRadius: radius.large,

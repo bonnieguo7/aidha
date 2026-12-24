@@ -19,6 +19,14 @@ describe("describeContext", () => {
 });
 
 describe("validateChanges", () => {
+  it("renames a task or event, but not to nothing or the same name", () => {
+    const rename = (title: unknown, ref = "t2") => validateChanges([{ action: "rename", ref, title }], context, TODAY);
+    expect(rename("  Dinner with Sam ")).toEqual([{ action: "rename", ref: "t2", title: "Dinner with Sam" }]);
+    expect(rename("Dinner at Crown Shy")).toEqual([]);
+    expect(rename("   ")).toEqual([]);
+    expect(rename("Tidy", "h1")).toEqual([]);
+  });
+
   it("keeps sensible changes, defaulting a check-in to today", () => {
     expect(
       validateChanges(

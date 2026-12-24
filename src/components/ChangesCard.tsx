@@ -7,6 +7,7 @@ const ICONS: Record<ChangeLine["action"], keyof typeof Ionicons.glyphMap> = {
   complete: "checkmark-circle-outline",
   check_in: "repeat",
   reschedule: "calendar-outline",
+  rename: "create-outline",
 };
 
 // Changes Aidha proposes from the chat, waiting for the user's yes.

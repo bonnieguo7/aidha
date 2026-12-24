@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { localIsoNow } from "../lib/localDatetime";
 import { fetchLatestMorningMessage, greetingFor, previewMorningMessage } from "../lib/morningCheckin";
 import { colors, radius, type } from "../lib/theme";
@@ -12,8 +12,8 @@ interface Summary {
   written: boolean;
 }
 
-// Today's summary at the top of the chat, folded into one line so it doesn't
-// push the chat itself off the screen. Built only once it's opened.
+// Today's summary, pinned above the chat. Folded into one line, and scrolls
+// within itself when open so the chat stays in view. Built only once it's opened.
 export default function ChatSummary({
   reloadToken,
   startOpen = false,
@@ -26,6 +26,7 @@ export default function ChatSummary({
   const [summary, setSummary] = useState<Summary | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const loadId = useRef(0);
+  const { height } = useWindowDimensions();
 
   const load = useCallback(async () => {
     const id = ++loadId.current;
@@ -62,7 +63,7 @@ export default function ChatSummary({
         <Ionicons name={isOpen ? "chevron-up" : "chevron-down"} size={18} color={colors.textMuted} />
       </Pressable>
       {isOpen && (
-        <View style={styles.body}>
+        <ScrollView style={{ maxHeight: height * 0.35 }} contentContainerStyle={styles.body}>
           {summary ? (
             <>
               <Text style={styles.text}>{summary.body}</Text>
@@ -78,7 +79,7 @@ export default function ChatSummary({
               Couldn't load your day. Tap to try again.
             </Text>
           )}
-        </View>
+        </ScrollView>
       )}
     </View>
   );
@@ -90,7 +91,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.medium,
-    marginBottom: 16,
   },
   header: {
     minHeight: 44,

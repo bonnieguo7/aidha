@@ -105,10 +105,11 @@ const EXTRACT_TASK_TOOL = {
   },
 };
 
-const CHANGE_ITEMS_TOOL = {
+// Renaming is offered only to app versions that can show it.
+const changeItemsTool = (canRename: boolean) => ({
   name: "change_items",
   description:
-    "Change things the user already has, from the list in the system prompt: mark a task or event done, check off a habit, or move a task or event to a new time. The app shows the changes for the user to confirm.",
+    `Change things the user already has, from the list in the system prompt: mark a task or event done, check off a habit, ${canRename ? "rename a task or event, " : ""}or move a task or event to a new time. The app shows the changes for the user to confirm.`,
   input_schema: {
     type: "object",
     properties: {
@@ -117,7 +118,8 @@ const CHANGE_ITEMS_TOOL = {
         items: {
           type: "object",
           properties: {
-            action: { type: "string", enum: ["complete", "check_in", "reschedule"] },
+            action: { type: "string", enum: ["complete", "check_in", "reschedule", ...(canRename ? ["rename"] : [])] },
+            ...(canRename ? { title: { type: ["string", "null"], description: "rename only: the whole new title." } } : {}),
             ref: { type: "string", description: "The ref from the list, e.g. 't3' or 'h1'." },
             date: {
               type: ["string", "null"],
@@ -135,9 +137,25 @@ const CHANGE_ITEMS_TOOL = {
     },
     required: ["changes"],
   },
-};
+});
 
-function changeRules(context: ChatContext): string {
+// Sent when earlier requests are included for reference.
+const HISTORY_RULES = `
+
+Earlier in this conversation: the messages before the user's current request are
+history. Those requests are finished - saved, changed or dropped - so never
+create or change them again unless the current message asks you to. Use the
+history only to understand what the current message refers to: "make it 8" or
+"add Sam to it" mean the thing most recently discussed. A code in square
+brackets after a reply, like [t3], is that item's ref in the current list; the
+app adds these, so never write them yourself. To change something already saved
+call change_items, never extract_task, which would make a duplicate. Never say
+you saved or changed something: only the tools do that. If the current message
+is only thanks or small talk, call ask_question with a short friendly reply such
+as "Anytime. Anything else?" and no suggested_replies; don't ask about details of
+something already saved.`;
+
+function changeRules(context: ChatContext, canRename: boolean): string {
   return `
 
 The user already has these items:
@@ -154,7 +172,13 @@ always check_in, a task or event is complete or reschedule. For anything NOT
 on the list, or a new thing to remember ("remind me to...", "I have a dentist
 appointment Friday"), use extract_task as usual. If you can't tell which item
 they mean, ask with ask_question, offering the likely titles as
-suggested_replies. You cannot delete or rename items from here.`;
+suggested_replies. ${
+    canRename
+      ? `To add or change wording ("add Sam to it", "call it brunch instead") use
+rename with the whole new title. You cannot delete items, or change their place,
+length or priority, from here.`
+      : "You cannot delete or rename items from here."
+  }`;
 }
 
 const ASK_QUESTION_TOOL = {
@@ -471,6 +495,9 @@ const requestSchema = z.object({
   // don't send it, and then the chat only creates new things.
   context: contextSchema.optional().catch(undefined),
   messages: z.array(messageSchema).min(1, "messages must not be empty"),
+  // Where the current request starts. Only app versions that keep a chat
+  // history send it.
+  open_from: z.number().int().min(0).optional().catch(undefined),
   current_datetime: z.string().min(1, "current_datetime is required"),
   timezone: z.string().min(1, "timezone is required"),
 });
@@ -632,7 +659,11 @@ Deno.serve(async (req) => {
   const { messages, current_datetime, timezone } = parsedRequest.data;
   const context = parsedRequest.data.context as ChatContext | undefined;
   const canChange = Boolean(context && (context.items.length > 0 || context.habits.length > 0));
-  const userTurnCount = messages.filter((m) => m.role === "user").length;
+  const openFrom = parsedRequest.data.open_from;
+  const remembers = openFrom !== undefined;
+  const hasHistory = (openFrom ?? 0) > 0;
+  // Only the current request counts towards the question limit.
+  const userTurnCount = messages.slice(openFrom ?? 0).filter((m) => m.role === "user").length;
   const mustFinalize = userTurnCount >= MAX_USER_TURNS;
 
   let anthropicResponse: Response;
@@ -647,13 +678,17 @@ Deno.serve(async (req) => {
       body: JSON.stringify({
         model: ANTHROPIC_MODEL,
         max_tokens: 1024,
-        system: buildSystemPrompt(current_datetime, timezone) + (canChange ? changeRules(context!) : ""),
+        system:
+          buildSystemPrompt(current_datetime, timezone) +
+          (canChange ? changeRules(context!, remembers) : "") +
+          (hasHistory ? HISTORY_RULES : ""),
         messages: messages.map((m) => ({ role: m.role, content: m.content })),
         // Out of turns, it has to act: save something new, or (when the user's
         // items were sent) change an existing one.
-        tools: [EXTRACT_TASK_TOOL, ...(canChange ? [CHANGE_ITEMS_TOOL] : []), ASK_QUESTION_TOOL],
+        tools: [EXTRACT_TASK_TOOL, ...(canChange ? [changeItemsTool(remembers)] : []), ASK_QUESTION_TOOL],
+        // With history, a tool is required so it can't just claim to have done something.
         tool_choice: !mustFinalize
-          ? { type: "auto" }
+          ? { type: hasHistory ? "any" : "auto" }
           : canChange
             ? { type: "any" }
             : { type: "tool", name: "extract_task" },
@@ -677,7 +712,9 @@ Deno.serve(async (req) => {
     const raw = changeBlocks.flatMap((block: { input?: { changes?: unknown } }) =>
       Array.isArray(block.input?.changes) ? block.input!.changes : []
     );
-    const changes = validateChanges(raw, context!, current_datetime.slice(0, 10));
+    const changes = validateChanges(raw, context!, current_datetime.slice(0, 10)).filter(
+      (c) => remembers || c.action !== "rename"
+    );
     if (changes.length > 0) return jsonResponse({ type: "changes", changes }, 200);
     return jsonResponse(
       {

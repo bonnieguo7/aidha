@@ -199,18 +199,22 @@ export default function TaskListScreen({ navigation }: Props) {
 
   const openArchive = useCallback(() => navigation.navigate("Archive"), [navigation]);
   useLayoutEffect(() => {
+    // A bare icon, like the ones at the top of Today.
+    const archive = (
+      <Pressable
+        onPress={openArchive}
+        style={({ pressed }) => [styles.headerAction, pressed && styles.pressed]}
+        hitSlop={10}
+        accessibilityRole="button"
+        accessibilityLabel="Archive"
+      >
+        <Ionicons name="archive-outline" size={22} color={colors.textSecondary} />
+      </Pressable>
+    );
     navigation.setOptions({
-      headerRight: () => (
-        <Pressable
-          onPress={openArchive}
-          style={({ pressed }) => [styles.headerAction, pressed && styles.pressed]}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Archive"
-        >
-          <Ionicons name="archive-outline" size={20} color={colors.textSecondary} />
-        </Pressable>
-      ),
+      headerRight: () => archive,
+      // iOS 26 otherwise draws a glass circle behind header buttons.
+      unstable_headerRightItems: () => [{ type: "custom", element: archive, hidesSharedBackground: true }],
     });
   }, [navigation, openArchive]);
 
@@ -373,7 +377,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   headerAction: {
-    marginRight: 12,
     padding: 4,
   },
   pressed: {
