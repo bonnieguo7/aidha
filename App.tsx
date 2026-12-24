@@ -9,6 +9,7 @@ import { ActivityIndicator, AppState, StyleSheet, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AccomplishmentsProvider } from "./src/lib/AccomplishmentsContext";
 import { AuthProvider, useAuth } from "./src/lib/AuthContext";
+import { syncArrivals } from "./src/lib/arrivals";
 import { syncFence } from "./src/lib/departureFence";
 import { colors } from "./src/lib/theme";
 import { useNudgeTaps } from "./src/lib/useNudgeTaps";
@@ -138,8 +139,11 @@ function AppNavigator() {
   useEffect(() => {
     if (!userId) return;
     syncFence();
+    syncArrivals();
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") syncFence();
+      // On the way out too, to pick up what was just added, finished or deleted.
+      syncArrivals();
     });
     return () => subscription.remove();
   }, [userId]);

@@ -8,6 +8,7 @@ import CalendarsCard from "../components/CalendarsCard";
 import FreshDeparturesCard from "../components/FreshDeparturesCard";
 import GoogleCalendarCard from "../components/GoogleCalendarCard";
 import MorningCheckInCard from "../components/MorningCheckInCard";
+import SavedPlacesCard from "../components/SavedPlacesCard";
 import { monthlyCounts, weeklyCounts, type PeriodCount } from "../lib/accomplishments";
 import { useAuth } from "../lib/AuthContext";
 import { confirmSignOut } from "../lib/confirmDelete";
@@ -133,6 +134,9 @@ export default function ProfileScreen({ navigation }: Props) {
       <GoogleCalendarCard />
 
       <FreshDeparturesCard titleStyle={styles.sectionTitle} />
+
+      <Text style={styles.sectionTitle}>Places</Text>
+      <SavedPlacesCard />
 
       <Text style={styles.sectionTitle}>Tasks & habits done</Text>
 

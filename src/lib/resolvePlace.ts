@@ -16,7 +16,7 @@ export interface PlaceMatch {
 
 const MAX_MATCHES = 3;
 // Places only the user can know - searching for these would turn up strangers'.
-const PERSONAL = /\b(my|our|home|house|apartment|apt|flat|dorm|work|office|school|friend'?s?|mom'?s?|dad'?s?|parents'?)\b/i;
+const PERSONAL = /\b(my|our|home|house|apartment|apt|flat|dorm|work|(?<!post )office|school|friend'?s?|mom'?s?|dad'?s?|parents'?)\b/i;
 const FILLER = new Set(["the", "a", "an", "in", "at", "on", "of", "and", "near", "by", "to"]);
 
 export function shouldResolvePlace(location: ParsedTask["location"]): boolean {

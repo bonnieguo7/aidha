@@ -19,12 +19,14 @@ export default function LocationSearch({
   initial,
   onPick,
   onClose,
+  title = "Location",
 }: {
   // The current location, or "".
   initial: string;
   // Null removes the location.
   onPick: (choice: LocationChoice | null) => void;
   onClose: () => void;
+  title?: string;
 }) {
   const [query, setQuery] = useState(initial);
   const [results, setResults] = useState<Results>({ query: "", rows: [], failed: false });
@@ -70,7 +72,7 @@ export default function LocationSearch({
             <Text style={styles.cancel}>Cancel</Text>
           </Pressable>
           <Text style={styles.title} accessibilityRole="header">
-            Location
+            {title}
           </Text>
           <View style={styles.headerSide} />
         </View>

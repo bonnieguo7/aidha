@@ -13,6 +13,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { setUpArrival } from "../lib/arrivals";
 import { useAccomplishments } from "../lib/AccomplishmentsContext";
 import { useAuth } from "../lib/AuthContext";
 import {
@@ -30,6 +31,7 @@ import {
 } from "../lib/chatHistory";
 import { loadChatHistory, saveChatHistory } from "../lib/chatHistoryStore";
 import { applyChanges, describeChange, loadChatSnapshot, type ChangeLine, type ChatChange, type ChatSnapshot } from "../lib/chatChanges";
+import { wantsLeavingBy } from "../lib/leavingBy";
 import { localIsoNow, localNaiveToUtcIso } from "../lib/localDatetime";
 import { getCurrentUserLocation } from "../lib/locationPermission";
 import { canSaveManualTask, createBlankTask, finalizeManualTask } from "../lib/manualTask";
@@ -43,6 +45,7 @@ import { supabase } from "../lib/supabase";
 import { syncDueNotification } from "../lib/syncDueNotification";
 import { colors, radius, type } from "../lib/theme";
 import type { ParsedTask, ParseTaskResponse, TaskRow } from "../types/task";
+import ArrivalReminder from "../components/ArrivalReminder";
 import ChangesCard from "../components/ChangesCard";
 import ChatSummary from "../components/ChatSummary";
 import CheckInPanel from "../components/CheckInPanel";
@@ -309,6 +312,7 @@ export default function NewTaskScreen() {
         location_place_type: task.location?.place_type ?? null,
         // A found place comes with its address and position.
         ...(place ? { resolved_address: place.address, latitude: place.latitude, longitude: place.longitude } : {}),
+        ...(task.location && task.remind_on_arrival ? { remind_on_arrival: true } : {}),
         recurring_frequency: task.recurring?.frequency ?? null,
         recurring_detail: task.recurring?.interval_detail ?? null,
         priority: effectivePriority(task),
@@ -337,7 +341,7 @@ export default function NewTaskScreen() {
     // A location + time is exactly what a "leaving by" reminder needs - compute
     // and schedule it now rather than waiting for the user to open the task again.
     let departureSkipped = false;
-    if (task.location && task.datetime) {
+    if (wantsLeavingBy(saved)) {
       const userLocation = await getCurrentUserLocation();
       if (userLocation) {
         saved = await updateDepartureForTask(saved, userLocation);
@@ -349,6 +353,8 @@ export default function NewTaskScreen() {
         departureSkipped = true;
       }
     }
+
+    if (saved.remind_on_arrival) await setUpArrival();
 
     setIsSaving(false);
     // A new task changes what the day's check-ins should say.
@@ -622,6 +628,15 @@ export default function NewTaskScreen() {
                   <View style={styles.cardWrap}>
                     <TaskCard task={shownResult!} />
                   </View>
+                )}
+                {!isEditingResult && shownResult?.location && shownResult.remind_on_arrival && !isFindingPlace && (
+                  <ArrivalReminder
+                    isOn
+                    onChange={(remind_on_arrival) => handleResultEdit({ ...shownResult, remind_on_arrival })}
+                    text={shownResult.location.raw_text}
+                    placeType={shownResult.location.place_type}
+                    onChoosePlace={() => setIsEditingResult(true)}
+                  />
                 )}
                 {!isEditingResult && typedPlace && (
                   <PlaceMatchPicker

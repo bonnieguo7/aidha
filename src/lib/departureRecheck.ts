@@ -1,5 +1,6 @@
 import { departureFor, fetchDeparturesFor } from "./departures";
 import type { Coords } from "./geocoding";
+import { wantsLeavingBy } from "./leavingBy";
 import { notifyLeaveNow } from "./notifications";
 import { updateDepartureForTask } from "./scheduleDeparture";
 import { canLeave } from "./stamps";
@@ -30,7 +31,7 @@ export function tasksToRecheck(tasks: TaskRow[], now: Date): TaskRow[] {
   const horizon = now.getTime() + HORIZON_HOURS * HOUR_MS;
   const startsAt = (t: TaskRow) => new Date(t.datetime!).getTime();
   return tasks
-    .filter((t) => !t.is_completed && t.location_raw_text && t.datetime && startsAt(t) > now.getTime())
+    .filter((t) => !t.is_completed && wantsLeavingBy(t) && startsAt(t) > now.getTime())
     .sort((a, b) => startsAt(a) - startsAt(b))
     .filter((t, i) => i === 0 || startsAt(t) <= horizon)
     .slice(0, MAX_TASKS);
@@ -58,7 +59,8 @@ export async function recheckDepartures(from: Coords | null, to: Coords): Promis
     .not("location_raw_text", "is", null)
     .gt("datetime", new Date().toISOString())
     .order("datetime", { ascending: true })
-    .limit(MAX_TASKS);
+    // More than are rechecked, as some may not need a time to leave.
+    .limit(20);
   if (error) return;
 
   const tasks = tasksToRecheck((data ?? []) as TaskRow[], new Date());

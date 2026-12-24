@@ -13,10 +13,12 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { rearmArrival, setUpArrival, syncArrivals } from "../lib/arrivals";
 import { saveCalendarCopy } from "../lib/calendarCopy";
 import { confirmDelete } from "../lib/confirmDelete";
 import { openExternalEvent } from "../lib/deviceCalendar";
 import { DURATION_PRESETS, formatDuration } from "../lib/duration";
+import { wantsLeavingBy } from "../lib/leavingBy";
 import { leavingByDetails } from "../lib/leavingByDetails";
 import type { LocationChoice } from "../lib/locationSearch";
 import { effectivePriority, PRIORITY_LABELS } from "../lib/priority";
@@ -30,6 +32,7 @@ import { refreshLeavingNotification, updateDepartureForTask } from "../lib/sched
 import { supabase } from "../lib/supabase";
 import { syncDueNotification } from "../lib/syncDueNotification";
 import { colors, radius, type } from "../lib/theme";
+import ArrivalReminder from "../components/ArrivalReminder";
 import DatePickerField from "../components/DatePickerField";
 import { DurationPicker, EditorActions, SegmentedControl } from "../components/FieldEditorUI";
 import LocationSearch from "../components/LocationSearch";
@@ -425,9 +428,10 @@ function EditTaskScreenContent({ route, navigation }: Props) {
     if (key !== "title") {
       syncTitleIfNeeded(previous, updated);
     }
-    if (key === "location" || key === "date") {
+    if (key === "location" || key === "date" || key === "arrival" || (key === "type" && updated.remind_on_arrival)) {
       maybeUpdateDeparture(updated);
     }
+    if (updated.remind_on_arrival) syncArrivals();
     // The reminder's text (title, location) and schedule (time, repeat rule) are
     // fixed when it's scheduled, so any of these means rescheduling it.
     if (key === "date" || key === "title" || key === "location" || key === "recurrence" || key === "notes") {
@@ -622,6 +626,7 @@ function EditTaskScreenContent({ route, navigation }: Props) {
       dbPatch.resolved_address = null;
       dbPatch.latitude = null;
       dbPatch.longitude = null;
+      Object.assign(dbPatch, arrivalAfterMove(patch.location?.raw_text ?? null));
     }
     if (patch.recurring !== undefined) {
       dbPatch.recurring_frequency = patch.recurring ? patch.recurring.frequency : null;
@@ -710,11 +715,26 @@ function EditTaskScreenContent({ route, navigation }: Props) {
     if (next !== taskData.title) saveField("title", { title: next });
   }
 
+  // A new location is somewhere new to arrive at; none is nowhere to.
+  function arrivalAfterMove(location: string | null) {
+    if (!taskData.remind_on_arrival) return {};
+    rearmArrival(taskData.id);
+    return { remind_on_arrival: location !== null, arrival_reminded_at: null };
+  }
+
+  async function chooseArrival(isOn: boolean) {
+    await rearmArrival(taskData.id);
+    const saved = await saveField("arrival", { remind_on_arrival: isOn, arrival_reminded_at: null });
+    if (saved && isOn) await setUpArrival();
+    else syncArrivals();
+  }
+
   function chooseLocation(choice: LocationChoice | null) {
     setIsSearchingLocation(false);
     const raw = choice?.text ?? null;
     if (raw === taskData.location_raw_text) return;
     saveField("location", {
+      ...arrivalAfterMove(raw),
       location_raw_text: raw,
       location_place_type: !choice
         ? null
@@ -1000,7 +1020,7 @@ function EditTaskScreenContent({ route, navigation }: Props) {
 
                   <Text style={styles.sectionLabel}>Where</Text>
                   <View style={styles.card}>
-                    <View style={[styles.locationRow, (taskData.resolved_address || taskData.leaving_by || taskData.leaving_by_error || (taskData.location_raw_text && taskData.datetime)) && styles.rowBorder]}>
+                    <View style={[styles.locationRow, (taskData.resolved_address || taskData.leaving_by || taskData.leaving_by_error || taskData.location_raw_text) && styles.rowBorder]}>
                       <View style={styles.fieldIcon}>
                         <Ionicons name="location-outline" size={16} color={colors.textSecondary} />
                       </View>
@@ -1040,8 +1060,7 @@ function EditTaskScreenContent({ route, navigation }: Props) {
                     {/* Shows only when a "leaving by" reminder was never even attempted -
                         typically because location access wasn't available at save time,
                         which fails silently there by design (see NewTaskScreen). */}
-                    {taskData.location_raw_text &&
-                      taskData.datetime &&
+                    {wantsLeavingBy(taskData) &&
                       !taskData.resolved_address &&
                       !taskData.leaving_by &&
                       !taskData.leaving_by_error && (
@@ -1092,6 +1111,18 @@ function EditTaskScreenContent({ route, navigation }: Props) {
                           onChange={(value) => chooseTravelMode(value === RECOMMENDED ? null : value)}
                         />
                       </FieldRow>
+                    )}
+
+                    {taskData.location_raw_text && (
+                      <ArrivalReminder
+                        taskId={taskData.id}
+                        isOn={Boolean(taskData.remind_on_arrival)}
+                        onChange={chooseArrival}
+                        text={taskData.location_raw_text}
+                        placeType={taskData.location_place_type}
+                        remindedAt={taskData.arrival_reminded_at}
+                        onChoosePlace={() => setIsSearchingLocation(true)}
+                      />
                     )}
                   </View>
 

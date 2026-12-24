@@ -3,6 +3,7 @@ import { Pressable, Text, TextInput, View } from "react-native";
 import { DurationPicker, EditorActions, FieldRow, SegmentedControl, fieldEditorStyles } from "./FieldEditorUI";
 import DatePickerField from "./DatePickerField";
 import TimePickerField from "./TimePickerField";
+import ArrivalReminder from "./ArrivalReminder";
 import LocationSearch from "./LocationSearch";
 import type { LocationChoice } from "../lib/locationSearch";
 import { formatDuration } from "../lib/duration";
@@ -190,6 +191,7 @@ export default function PendingTaskFields({
     if (choice) onPlacePicked?.(choice.text);
     onChange({
       ...task,
+      remind_on_arrival: Boolean(choice && task.remind_on_arrival),
       location: choice
         ? {
             raw_text: choice.text,
@@ -316,6 +318,15 @@ export default function PendingTaskFields({
         expanded={false}
         onToggle={() => setIsSearchingLocation(true)}
       />
+      {task.location && (
+        <ArrivalReminder
+          isOn={Boolean(task.remind_on_arrival)}
+          onChange={(remind_on_arrival) => onChange({ ...task, remind_on_arrival })}
+          text={task.location.raw_text}
+          placeType={task.location.place_type}
+          onChoosePlace={() => setIsSearchingLocation(true)}
+        />
+      )}
 
       {priority && (
         <FieldRow

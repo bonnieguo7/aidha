@@ -36,7 +36,10 @@ aidha/
       recurringTriggers.ts      which repeating notifications a repeat rule needs (pure, unit tested)
       ensureRecurringReminders.ts  upgrades/repairs repeating reminders when lists load
       scheduleDeparture.ts      updateDepartureForTask orchestration
+      geofences.ts              the circles iOS watches while the app is closed, for the two below
       departureFence.ts         wakes the closed app when you move (iOS geofence, opt-in in Profile)
+      arrivals.ts               "when I get to work": one reminder on arriving somewhere (iOS geofence)
+      savedPlaces.ts            where the user's own "home" and "work" are
       departureRecheck.ts       which "leaving by" times to recalculate after a move
       constants.ts              DEPARTURE_BUFFER_MINUTES
       stamps.ts                 stamp album rules: which stamp, postmark text, on-time verdict (pure, unit tested)
@@ -60,6 +63,7 @@ aidha/
       ..._create_tasks_table.sql       tasks table + row-level security policies
       ..._add_departure_fields.sql     latitude/longitude/leaving_by/etc.
       ..._create_departures.sql        one row per "I left!" tap
+      ..._add_arrival_reminders.sql    remind_on_arrival + saved_places (home and work)
       ..._add_duration_minutes.sql     events' duration_minutes (null = none set)
     functions/
       parse-task/index.ts        Deno Edge Function: calls Claude, validates w/ Zod

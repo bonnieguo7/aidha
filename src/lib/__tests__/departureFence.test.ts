@@ -77,7 +77,7 @@ it("moves the fence and rechecks when the user leaves", async () => {
   await turnOn();
   jest.clearAllMocks();
   mockState.position = work;
-  await mockTask({ data: { eventType: 2 }, error: null });
+  await mockTask({ data: { eventType: 2, region: { identifier: "origin" } }, error: null });
   expect(mockStart.mock.calls[0][1][0]).toMatchObject(work);
   expect(mockRecheck).toHaveBeenCalledWith(home, work);
 });
@@ -85,7 +85,7 @@ it("moves the fence and rechecks when the user leaves", async () => {
 it("ignores being reported inside the fence", async () => {
   await turnOn();
   jest.clearAllMocks();
-  await mockTask({ data: { eventType: 1 }, error: null });
+  await mockTask({ data: { eventType: 1, region: { identifier: "origin" } }, error: null });
   expect(mockStart).not.toHaveBeenCalled();
   expect(mockRecheck).not.toHaveBeenCalled();
 });
