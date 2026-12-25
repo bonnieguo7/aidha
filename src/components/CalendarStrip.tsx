@@ -17,7 +17,7 @@ interface Props {
   // Moving to another week or month, which selects a day in it.
   onStep: (day: Date) => void;
   onToday: () => void;
-  // Marks the selected day's whole week rather than the day.
+  // Marks the selected day's whole week as well as the day.
   selectsWeek: boolean;
   // Days with something on them, as dayKeys.
   marked: Set<string>;
@@ -112,7 +112,7 @@ export default function CalendarStrip(props: Props) {
       <View style={styles.row}>
         {cells.map((day, i) => {
           if (!day) return <View key={i} style={styles.cell} />;
-          const isSelected = !selectsWeek && dayKey(day) === dayKey(selectedDay);
+          const isSelected = dayKey(day) === dayKey(selectedDay);
           const inWeek = selectedWeek?.has(dayKey(day)) ?? false;
           const isToday = dayKey(day) === dayKey(today);
           const hasItems = marked.has(dayKey(day));
@@ -127,8 +127,8 @@ export default function CalendarStrip(props: Props) {
                 inWeek && day.getDay() === 6 && styles.weekEnd,
               ]}
               accessibilityRole="button"
-              accessibilityState={{ selected: isSelected || inWeek }}
-              accessibilityHint="Shows only this day"
+              accessibilityState={{ selected: isSelected }}
+              accessibilityHint={selectsWeek ? "Shows this day in its week" : "Shows only this day"}
               accessibilityLabel={`${day.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}${isToday ? ", today" : ""}${hasItems ? ", has items" : ""}`}
             >
               <View style={[styles.circle, isToday && styles.circleToday, isSelected && styles.circleSelected]}>

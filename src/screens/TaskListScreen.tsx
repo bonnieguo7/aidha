@@ -163,6 +163,33 @@ export default function TaskListScreen({ navigation }: Props) {
     setView("day");
   }
 
+  // In the week, a picked day is brought into view: at once if it's on screen,
+  // otherwise when its week is laid out.
+  const weekOffsets = useRef(new Map<string, number>());
+  const jumpTo = useRef<Date | null>(null);
+
+  function jumpToDay(shown: AgendaDay[]) {
+    const target = jumpTo.current;
+    if (!target || shown.length === 0) return;
+    // The week being left can still report its layout on the way out.
+    if (dayKey(weekDays(target)[0]) !== dayKey(weekDays(shown[0].day)[0])) return;
+    // A day with nothing on it isn't listed, so the next one that is.
+    const { key } = shown.find((d) => d.key >= dayKey(target)) ?? shown[shown.length - 1];
+    const y = weekOffsets.current.get(key);
+    if (y === undefined) return;
+    jumpTo.current = null;
+    const top = key === shown[0].key ? 0 : y;
+    requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: top, animated: true }));
+  }
+
+  function pickDay(day: Date) {
+    setPickedDay(day);
+    if (view !== "week") return;
+    jumpTo.current = day;
+    if (dayKey(weekDays(day)[0]) === dayKey(weekDays(pickedDay)[0])) jumpToDay(agendaWeek(rows, external, day, now));
+    else weekOffsets.current.clear();
+  }
+
   function changeMode(next: CalendarMode) {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setMode(next);
@@ -174,7 +201,7 @@ export default function TaskListScreen({ navigation }: Props) {
   // Starts on the day being looked at. Today is what's shown to begin with, so
   // it doesn't count as choosing one.
   const pickedKey = dayKey(pickedDay);
-  const hasChosenDay = view === "day" && pickedKey !== dayKey(now);
+  const hasChosenDay = view !== "anytime" && pickedKey !== dayKey(now);
   const addByHand = useCallback(
     () => openManualForm(navigation, "Tasks", hasChosenDay ? pickedDay : undefined),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -320,7 +347,14 @@ export default function TaskListScreen({ navigation }: Props) {
         </View>
         {days.length === 0 && <Text style={styles.nothing}>Nothing this week.</Text>}
         {days.map((d) => (
-          <View key={d.key} style={styles.weekDay}>
+          <View
+            key={d.key}
+            style={styles.weekDay}
+            onLayout={(e) => {
+              weekOffsets.current.set(d.key, e.nativeEvent.layout.y);
+              jumpToDay(days);
+            }}
+          >
             <Pressable
               onPress={() => showDay(d.day)}
               hitSlop={{ top: 6, bottom: 6 }}
@@ -363,7 +397,7 @@ export default function TaskListScreen({ navigation }: Props) {
           mode={mode}
           onModeChange={changeMode}
           selectedDay={pickedDay}
-          onSelectDay={showDay}
+          onSelectDay={pickDay}
           onStep={setPickedDay}
           onToday={() => setPickedDay(new Date())}
           selectsWeek={view === "week"}
