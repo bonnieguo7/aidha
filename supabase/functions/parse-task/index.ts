@@ -48,6 +48,11 @@ const EXTRACT_TASK_TOOL = {
         },
         description: "Null if no location is implied by the task.",
       },
+      remind_on_arrival: {
+        type: "boolean",
+        description:
+          "True only when the user wants reminding on getting somewhere: 'when I get to work', 'when I'm at the pharmacy', 'once I'm home'. Needs a location. False otherwise, including for things done on the way ('on my way to work').",
+      },
       recurring: {
         type: ["object", "null"],
         properties: {
@@ -445,6 +450,27 @@ Rules:
   time - the exact hour/minute the user means in their own timezone. Never
   append 'Z' or a UTC offset, and never shift the hour to compensate for a
   timezone; write the number the user would put on a clock.
+- Arrival reminders: when the user ties a "task" to getting somewhere ("print
+  receipt when I get to work", "take out the trash when I'm home", "buy
+  stamps when I'm at the post office on Main St"), set remind_on_arrival true
+  and location to that place. Arriving is what sets it off, so never ask when
+  to do it or for a deadline. "Work" and "home" are places the app already
+  knows: use raw_text "work" or "home" with place_type "known_place" and
+  never ask where they are. The same goes for anywhere only the user can pin
+  down ("the gym", "school", "mom's house"): use their words as raw_text
+  ("gym", "mom's house") with place_type "category" and never ask which one or
+  where - the app knows it, or asks them itself. Keep the place out of the title ("Print
+  receipt"). With no day given, or when it's today ("when I get home
+  tonight"), leave datetime null with date_certainty "none", even if the
+  rules above would give that part of the day a time. Only a later day ("when
+  I get to work on Friday") or an explicit clock time sets datetime. Still ask
+  the priority question as usual. Leaving somewhere ("when I leave work")
+  can't set off a reminder: leave remind_on_arrival false and ask what time
+  instead. Worked example - user: "Remind me to print receipt when I get to
+  work" -> call ask_question "How high priority is this?" -> "Normal" ->
+  extract_task with title "Print receipt", datetime null, date_certainty
+  "none", location { raw_text: "work", place_type: "known_place" },
+  remind_on_arrival true, requires_downtime true.
 - Phrases like "on my way to work" -> location.place_type: "category",
   raw_text: "work".
 - requires_downtime is purely mechanical, not a judgment call: true whenever
@@ -534,6 +560,7 @@ const parsedTaskSchema = z.object({
     .nullable()
     .optional()
     .transform((v) => v ?? null),
+  remind_on_arrival: z.boolean().optional().catch(false),
   recurring: z
     .object({
       frequency: z.enum(["daily", "weekly", "monthly", "yearly"]),
@@ -795,7 +822,18 @@ Deno.serve(async (req) => {
     // What the user said wins; otherwise the model's estimate of a usual length.
     const duration = durationWithEstimate(duration_minutes, datetime, end_datetime, estimated_duration_minutes);
 
-    return jsonResponse({ type: "result", data: { ...rest, datetime, duration_minutes: duration } }, 200);
+    return jsonResponse(
+      {
+        type: "result",
+        data: {
+          ...rest,
+          datetime,
+          duration_minutes: duration,
+          remind_on_arrival: Boolean(rest.location && rest.remind_on_arrival),
+        },
+      },
+      200
+    );
   }
 
   const textBlock = anthropicData.content?.find(

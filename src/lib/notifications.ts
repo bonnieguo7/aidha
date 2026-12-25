@@ -20,7 +20,7 @@ function isRecurringMarker(id: string): boolean {
 
 // A notification body from its lines (where to go, the notes preview), leaving
 // out the empty ones; undefined when there's nothing to say.
-function reminderBody(task: TaskRow, firstLine: string | null): string | undefined {
+function reminderBody(task: Pick<TaskRow, "notes">, firstLine: string | null): string | undefined {
   const preview = notesPreview(task.notes);
   const lines = [firstLine, preview ? `Notes: ${preview}` : null].filter((line): line is string => Boolean(line));
   return lines.length > 0 ? lines.join("\n") : undefined;
@@ -80,6 +80,20 @@ export async function notifyLeaveNow(task: TaskRow): Promise<void> {
     content: leavingContent(task),
     trigger: null,
   });
+}
+
+// Shown when the user arrives somewhere they wanted reminding. False if
+// notifications are off, so it can be tried again.
+export async function notifyArrived(
+  task: Pick<TaskRow, "id" | "title" | "notes" | "location_raw_text">
+): Promise<boolean> {
+  if (!(await hasNotificationPermission())) return false;
+  await Notifications.scheduleNotificationAsync({
+    identifier: `arrived:${task.id}`,
+    content: { title: task.title, body: reminderBody(task, `You're at ${task.location_raw_text}`) },
+    trigger: null,
+  });
+  return true;
 }
 
 // Schedules a notification firing at the task/event's own datetime (e.g. "pick

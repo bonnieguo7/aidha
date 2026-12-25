@@ -44,6 +44,7 @@ export async function createNextOccurrence(task: TaskRow): Promise<TaskRow | nul
       latitude: task.latitude,
       longitude: task.longitude,
       resolved_address: task.resolved_address,
+      ...(task.remind_on_arrival ? { remind_on_arrival: true } : {}),
       ...(task.travel_mode ? { travel_mode: task.travel_mode } : {}),
     })
     .select()

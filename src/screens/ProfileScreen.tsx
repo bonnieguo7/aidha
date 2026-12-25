@@ -8,6 +8,7 @@ import CalendarsCard from "../components/CalendarsCard";
 import FreshDeparturesCard from "../components/FreshDeparturesCard";
 import GoogleCalendarCard from "../components/GoogleCalendarCard";
 import MorningCheckInCard from "../components/MorningCheckInCard";
+import SavedPlacesCard from "../components/SavedPlacesCard";
 import WeekRecapCard from "../components/WeekRecapCard";
 import { monthlyCounts, startOfWeek, weeklyCounts, type PeriodCount } from "../lib/accomplishments";
 import { useAuth } from "../lib/AuthContext";
@@ -120,6 +121,9 @@ export default function ProfileScreen({ navigation }: Props) {
     <ScrollView
       style={styles.container}
       contentContainerStyle={styles.content}
+      // For naming a new place, near the bottom.
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.accent} />}
     >
       <View style={styles.identity}>
@@ -207,6 +211,9 @@ export default function ProfileScreen({ navigation }: Props) {
       <GoogleCalendarCard />
 
       <FreshDeparturesCard titleStyle={styles.sectionTitle} />
+
+      <Text style={styles.sectionTitle}>Places</Text>
+      <SavedPlacesCard />
 
       {/* Only while developing: the welcome otherwise shows just once, to new accounts. */}
       {__DEV__ && (

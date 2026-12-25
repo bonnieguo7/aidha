@@ -13,6 +13,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { setUpArrival } from "../lib/arrivals";
 import { useAccomplishments } from "../lib/AccomplishmentsContext";
 import { useAuth } from "../lib/AuthContext";
 import {
@@ -30,6 +31,7 @@ import {
 } from "../lib/chatHistory";
 import { loadChatHistory, saveChatHistory } from "../lib/chatHistoryStore";
 import { applyChanges, describeChange, loadChatSnapshot, type ChangeLine, type ChatChange, type ChatSnapshot } from "../lib/chatChanges";
+import { wantsLeavingBy } from "../lib/leavingBy";
 import { localIsoNow, localNaiveToUtcIso } from "../lib/localDatetime";
 import { getCurrentUserLocation } from "../lib/locationPermission";
 import { canSaveManualTask, createBlankTask, createTaskOn, finalizeManualTask } from "../lib/manualTask";
@@ -39,11 +41,13 @@ import { effectivePriority } from "../lib/priority";
 import { fetchRecentLocations } from "../lib/recentLocations";
 import { refreshHabitReminders } from "../lib/habitReminders";
 import { findPlace, shouldResolvePlace, withPlace, type PlaceMatch } from "../lib/resolvePlace";
+import { fetchSavedPlaces, findSavedPlace, savedPlaceLabel, type SavedPlace } from "../lib/savedPlaces";
 import { updateDepartureForTask } from "../lib/scheduleDeparture";
 import { supabase } from "../lib/supabase";
 import { syncDueNotification } from "../lib/syncDueNotification";
 import { colors, radius, type } from "../lib/theme";
 import type { ParsedTask, ParseTaskResponse, TaskRow } from "../types/task";
+import ArrivalReminder from "../components/ArrivalReminder";
 import ChangesCard from "../components/ChangesCard";
 import ChatSummary from "../components/ChatSummary";
 import CheckInPanel from "../components/CheckInPanel";
@@ -108,6 +112,8 @@ export default function NewTaskScreen() {
   // The user's usual places, offered as the answer buttons whenever the model
   // asks where something is. Kept on the device - never sent to the model.
   const [recentLocations, setRecentLocations] = useState<string[]>([]);
+  const [savedPlaces, setSavedPlaces] = useState<SavedPlace[]>([]);
+  const usualLocations = [...savedPlaces.map((p) => savedPlaceLabel(p.name)), ...recentLocations];
   // Changes to existing items the AI proposed, waiting for Confirm.
   const [pending, setPending] = useState<{ changes: ChatChange[]; lines: ChangeLine[]; snapshot: ChatSnapshot } | null>(null);
   const [isApplying, setIsApplying] = useState(false);
@@ -128,6 +134,9 @@ export default function NewTaskScreen() {
   useFocusEffect(
     useCallback(() => {
       fetchRecentLocations().then(setRecentLocations);
+      fetchSavedPlaces()
+        .then((places) => places && setSavedPlaces(places))
+        .catch(() => {});
     }, [])
   );
   // Whether the pending task's field editor is open beneath its card - toggled
@@ -164,7 +173,10 @@ export default function NewTaskScreen() {
   const [pickedPlace, setPickedPlace] = useState<string | null>(null);
   // Look up the actual place whenever the result's location changes.
   const typedPlace =
-    result?.location && result.location.raw_text !== pickedPlace && shouldResolvePlace(result.location)
+    result?.location &&
+    result.location.raw_text !== pickedPlace &&
+    !findSavedPlace(result.location.raw_text, savedPlaces) &&
+    shouldResolvePlace(result.location)
       ? result.location.raw_text
       : null;
   useEffect(() => {
@@ -234,13 +246,13 @@ export default function NewTaskScreen() {
           // right away, then - when the model said what kind of place it is
           // ("Amtrak station") - the real ones nearest the user, looked up on
           // Google, ahead of them.
-          setSuggestions(mergeLocationOptions([], recentLocations));
+          setSuggestions(mergeLocationOptions([], usualLocations));
           if (response.placeQuery) {
             setIsFindingPlaces(true);
             fetchNearbyPlaces(response.placeQuery, response.placeType).then((places) => {
               if (thisQuestion !== questionId.current) return;
               setIsFindingPlaces(false);
-              setSuggestions(mergeLocationOptions(places, recentLocations));
+              setSuggestions(mergeLocationOptions(places, usualLocations));
             });
           }
         } else {
@@ -327,6 +339,7 @@ export default function NewTaskScreen() {
         location_place_type: task.location?.place_type ?? null,
         // A found place comes with its address and position.
         ...(place ? { resolved_address: place.address, latitude: place.latitude, longitude: place.longitude } : {}),
+        ...(task.location && task.remind_on_arrival ? { remind_on_arrival: true } : {}),
         recurring_frequency: task.recurring?.frequency ?? null,
         recurring_detail: task.recurring?.interval_detail ?? null,
         priority: effectivePriority(task),
@@ -355,7 +368,7 @@ export default function NewTaskScreen() {
     // A location + time is exactly what a "leaving by" reminder needs - compute
     // and schedule it now rather than waiting for the user to open the task again.
     let departureSkipped = false;
-    if (task.location && task.datetime) {
+    if (wantsLeavingBy(saved)) {
       const userLocation = await getCurrentUserLocation();
       if (userLocation) {
         saved = await updateDepartureForTask(saved, userLocation);
@@ -367,6 +380,8 @@ export default function NewTaskScreen() {
         departureSkipped = true;
       }
     }
+
+    if (saved.remind_on_arrival) await setUpArrival();
 
     setIsSaving(false);
     // A new task changes what the day's check-ins should say.
@@ -705,6 +720,15 @@ export default function NewTaskScreen() {
                   <View style={styles.cardWrap}>
                     <TaskCard task={shownResult!} />
                   </View>
+                )}
+                {!isEditingResult && shownResult?.location && shownResult.remind_on_arrival && !isFindingPlace && (
+                  <ArrivalReminder
+                    isOn
+                    onChange={(remind_on_arrival) => handleResultEdit({ ...shownResult, remind_on_arrival })}
+                    text={shownResult.location.raw_text}
+                    placeType={shownResult.location.place_type}
+                    onChoosePlace={() => setIsEditingResult(true)}
+                  />
                 )}
                 {!isEditingResult && typedPlace && (
                   <PlaceMatchPicker

@@ -33,6 +33,9 @@ export interface ParsedTask {
   duration_minutes: number | null;
   // Free-form notes the user adds before saving (the AI doesn't fill these in).
   notes?: string | null;
+  // Remind them when they get to the location ("when I get to work"). Absent
+  // from older deployments of the function.
+  remind_on_arrival?: boolean;
 }
 
 // One turn in the parse-task conversation, sent to and echoed back by the Edge Function.
@@ -119,6 +122,10 @@ export interface TaskRow {
   // How the user chose to get there. Null (or absent, on a database without the
   // column yet) = the app's recommendation.
   travel_mode?: TravelMode | null;
+  // Remind them once, on getting to the location (see lib/arrivals.ts), and when
+  // that happened. Absent on a database without the columns yet.
+  remind_on_arrival?: boolean;
+  arrival_reminded_at?: string | null;
   leaving_by: string | null;
   leaving_notification_id: string | null;
   leaving_by_error: boolean;

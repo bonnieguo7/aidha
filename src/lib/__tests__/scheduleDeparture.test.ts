@@ -9,6 +9,8 @@ let mockStored: TaskRow;
 jest.mock("../supabase", () => ({
   supabase: {
     from: () => ({
+      // No saved places.
+      select: async () => ({ data: [], error: null }),
       update: (patch: Record<string, unknown>) => ({
         eq: () => ({
           select: () => ({

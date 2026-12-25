@@ -1,5 +1,6 @@
 import { DEPARTURE_RECHECK_WINDOW_MINUTES } from "./constants";
 import { departureFor, fetchDeparturesFor } from "./departures";
+import { wantsLeavingBy } from "./leavingBy";
 import { getCurrentUserLocation } from "./locationPermission";
 import { updateDepartureForTask } from "./scheduleDeparture";
 import type { TaskRow } from "../types/task";
@@ -8,7 +9,7 @@ import type { TaskRow } from "../types/task";
 // have, or should have, a "leaving by" reminder) whose datetime is coming up
 // within the recheck window.
 function isDepartureRecheckCandidate(task: TaskRow, now: Date): boolean {
-  if (task.is_completed || !task.location_raw_text || !task.datetime) return false;
+  if (task.is_completed || !wantsLeavingBy(task)) return false;
   const eventTime = new Date(task.datetime);
   if (Number.isNaN(eventTime.getTime())) return false;
   const minutesUntil = (eventTime.getTime() - now.getTime()) / 60_000;

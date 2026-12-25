@@ -1,9 +1,10 @@
 import type { Coords } from "./geocoding";
-import { geocodeLocation } from "./geocoding";
+import { geocodeLocation, type GeocodeResult } from "./geocoding";
 import { reverseGeocodeLabel } from "./locationPermission";
 import { cancelNotification, scheduleLeavingNotification } from "./notifications";
-import { computeLeavingBy } from "./leavingBy";
+import { computeLeavingBy, wantsLeavingBy } from "./leavingBy";
 import { shouldRestartLiveActivity } from "./liveActivityRestart";
+import { fetchSavedPlaces, findSavedPlace } from "./savedPlaces";
 import { supabase } from "./supabase";
 import { selectTravelRoute } from "./travelTime";
 import type { TaskRow } from "../types/task";
@@ -47,6 +48,13 @@ async function applyPatch(task: TaskRow, patch: Record<string, unknown>): Promis
   return data as TaskRow;
 }
 
+// The user's own places ("work", "the gym") come first; anything else is looked up.
+async function findPlace(text: string, userLocation: Coords): Promise<GeocodeResult | null> {
+  const saved = findSavedPlace(text, (await fetchSavedPlaces()) ?? []);
+  if (saved) return { latitude: saved.latitude, longitude: saved.longitude, formattedAddress: saved.address };
+  return geocodeLocation(text, userLocation);
+}
+
 // Reschedules an existing "time to leave" notification at the same time, with the
 // task's current text - for edits that change what the reminder says (its notes)
 // but not when it should fire, so travel time isn't looked up again.
@@ -75,16 +83,19 @@ export async function updateDepartureForTask(
   userLocation: Coords,
   { isRecheck = false }: { isRecheck?: boolean } = {}
 ): Promise<TaskRow> {
-  if (!task.location_raw_text || !task.datetime) {
+  if (!wantsLeavingBy(task)) {
     await cancelNotification(task.leaving_notification_id);
     if (!hasDepartureData(task)) return task;
-    return applyPatch(task, CLEARED_DEPARTURE_FIELDS);
+    // An arrival reminder still needs to know where the place is.
+    const { latitude, longitude, resolved_address } = task;
+    const keep = task.remind_on_arrival && task.location_raw_text ? { latitude, longitude, resolved_address } : {};
+    return applyPatch(task, { ...CLEARED_DEPARTURE_FIELDS, ...keep });
   }
 
   const destination =
     isRecheck && task.latitude !== null && task.longitude !== null
       ? { latitude: task.latitude, longitude: task.longitude, formattedAddress: task.resolved_address }
-      : await geocodeLocation(task.location_raw_text, userLocation);
+      : await findPlace(task.location_raw_text, userLocation);
   if (!destination) {
     if (isRecheck) return task;
     await cancelNotification(task.leaving_notification_id);
