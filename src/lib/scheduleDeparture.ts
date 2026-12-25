@@ -4,7 +4,7 @@ import { reverseGeocodeLabel } from "./locationPermission";
 import { cancelNotification, scheduleLeavingNotification } from "./notifications";
 import { computeLeavingBy, wantsLeavingBy } from "./leavingBy";
 import { shouldRestartLiveActivity } from "./liveActivityRestart";
-import { fetchSavedPlaces, savedPlaceName } from "./savedPlaces";
+import { fetchSavedPlaces, findSavedPlace } from "./savedPlaces";
 import { supabase } from "./supabase";
 import { selectTravelRoute } from "./travelTime";
 import type { TaskRow } from "../types/task";
@@ -48,10 +48,9 @@ async function applyPatch(task: TaskRow, patch: Record<string, unknown>): Promis
   return data as TaskRow;
 }
 
-// "Work" and "home" are the user's own; anything else is looked up.
+// The user's own places ("work", "the gym") come first; anything else is looked up.
 async function findPlace(text: string, userLocation: Coords): Promise<GeocodeResult | null> {
-  const name = savedPlaceName(text);
-  const saved = name && (await fetchSavedPlaces())?.[name];
+  const saved = findSavedPlace(text, (await fetchSavedPlaces()) ?? []);
   if (saved) return { latitude: saved.latitude, longitude: saved.longitude, formattedAddress: saved.address };
   return geocodeLocation(text, userLocation);
 }

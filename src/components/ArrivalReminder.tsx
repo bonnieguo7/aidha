@@ -5,7 +5,7 @@ import { AppState, Linking, Pressable, StyleSheet, Switch, Text, View } from "re
 import { arrivalMessage, arrivalStatus } from "../lib/arrivalStatus";
 import { isWatchingFor, syncArrivals } from "../lib/arrivals";
 import { geofencesAvailable, hasAlwaysAccess, requestAlwaysAccess } from "../lib/geofences";
-import { fetchSavedPlaces, type SavedPlaceName, type SavedPlaces } from "../lib/savedPlaces";
+import { fetchSavedPlaces, savedPlaceLabel, type SavedPlace } from "../lib/savedPlaces";
 import { colors, radius, type } from "../lib/theme";
 import type { PlaceType } from "../types/task";
 import SavedPlaceSearch from "./SavedPlaceSearch";
@@ -32,9 +32,9 @@ export default function ArrivalReminder({
   // Opens the location search.
   onChoosePlace: () => void;
 }) {
-  const [loaded, setLoaded] = useState<{ places: SavedPlaces | null; hasAccess: boolean } | null>(null);
+  const [loaded, setLoaded] = useState<{ places: SavedPlace[] | null; hasAccess: boolean } | null>(null);
   const [isWatching, setIsWatching] = useState<boolean | null>(null);
-  const [settingPlace, setSettingPlace] = useState<SavedPlaceName | null>(null);
+  const [settingPlace, setSettingPlace] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const [places, hasAccess] = await Promise.all([
@@ -80,8 +80,8 @@ export default function ArrivalReminder({
   });
   const fix =
     status.kind === "setPlace"
-      ? { label: `Set ${status.name}`, onPress: () => setSettingPlace(status.name) }
-      : status.kind === "choosePlace" || status.kind === "notSetUp"
+      ? { label: `Set ${savedPlaceLabel(status.name)}`, onPress: () => setSettingPlace(status.name) }
+      : status.kind === "notSetUp"
         ? { label: "Choose a place", onPress: onChoosePlace }
         : status.kind === "needsAccess"
           ? { label: "Allow location", onPress: allowAccess }
@@ -108,7 +108,6 @@ export default function ArrivalReminder({
       {settingPlace && (
         <SavedPlaceSearch
           name={settingPlace}
-          places={loaded.places}
           onDone={() => {
             setSettingPlace(null);
             load();

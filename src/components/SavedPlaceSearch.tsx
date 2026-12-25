@@ -2,17 +2,18 @@ import { useState } from "react";
 import { Alert } from "react-native";
 import { syncArrivals } from "../lib/arrivals";
 import type { LocationChoice } from "../lib/locationSearch";
-import { savePlace, SAVED_PLACE_LABELS, type SavedPlaceName, type SavedPlaces } from "../lib/savedPlaces";
+import { savedPlaceLabel, savePlace } from "../lib/savedPlaces";
 import LocationSearch from "./LocationSearch";
 
-// Asks where the user's home or work is, and saves it. Mount it to open it.
+// Asks where one of the user's own places is, and saves it. Mount it to open it.
 export default function SavedPlaceSearch({
   name,
-  places,
+  address = "",
   onDone,
 }: {
-  name: SavedPlaceName;
-  places: SavedPlaces | null;
+  name: string;
+  // Where it is now, if it's already saved.
+  address?: string;
   onDone: () => void;
 }) {
   const [isSaving, setIsSaving] = useState(false);
@@ -20,7 +21,7 @@ export default function SavedPlaceSearch({
   async function pick(choice: LocationChoice | null) {
     setIsSaving(true);
     const error = await savePlace(name, choice).catch(() => "Couldn't save that place. Please try again.");
-    if (error) Alert.alert(`${SAVED_PLACE_LABELS[name]} not saved`, error);
+    if (error) Alert.alert(`${savedPlaceLabel(name)} not saved`, error);
     else syncArrivals();
     onDone();
   }
@@ -28,8 +29,9 @@ export default function SavedPlaceSearch({
   if (isSaving) return null;
   return (
     <LocationSearch
-      title={`Where's ${name}?`}
-      initial={places?.[name]?.address ?? ""}
+      title={`Where's ${savedPlaceLabel(name)}?`}
+      initial={address}
+      showSavedPlaces={false}
       onPick={pick}
       onClose={onDone}
     />

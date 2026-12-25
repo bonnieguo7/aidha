@@ -39,7 +39,7 @@ aidha/
       geofences.ts              the circles iOS watches while the app is closed, for the two below
       departureFence.ts         wakes the closed app when you move (iOS geofence, opt-in in Profile)
       arrivals.ts               "when I get to work": one reminder on arriving somewhere (iOS geofence)
-      savedPlaces.ts            where the user's own "home" and "work" are
+      savedPlaces.ts            places the user has named: home, work, "Gym"...
       departureRecheck.ts       which "leaving by" times to recalculate after a move
       constants.ts              DEPARTURE_BUFFER_MINUTES
       stamps.ts                 stamp album rules: which stamp, postmark text, on-time verdict (pure, unit tested)

@@ -456,7 +456,10 @@ Rules:
   and location to that place. Arriving is what sets it off, so never ask when
   to do it or for a deadline. "Work" and "home" are places the app already
   knows: use raw_text "work" or "home" with place_type "known_place" and
-  never ask where they are. Keep the place out of the title ("Print
+  never ask where they are. The same goes for anywhere only the user can pin
+  down ("the gym", "school", "mom's house"): use their words as raw_text
+  ("gym", "mom's house") with place_type "category" and never ask which one or
+  where - the app knows it, or asks them itself. Keep the place out of the title ("Print
   receipt"). With no day given, or when it's today ("when I get home
   tonight"), leave datetime null with date_certainty "none", even if the
   rules above would give that part of the day a time. Only a later day ("when

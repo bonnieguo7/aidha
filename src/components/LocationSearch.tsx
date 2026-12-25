@@ -6,6 +6,7 @@ import { getCurrentUserLocation } from "../lib/locationPermission";
 import { isSearchable, matchingRecent, toPlaceRows, type LocationChoice, type PlaceRow } from "../lib/locationSearch";
 import { searchPlaces } from "../lib/placeSuggestions";
 import { fetchRecentLocations } from "../lib/recentLocations";
+import { fetchSavedPlaces, findSavedPlace, savedPlaceLabel, type SavedPlace } from "../lib/savedPlaces";
 import { colors, radius, type } from "../lib/theme";
 
 // Long enough that a lookup isn't made for every letter.
@@ -20,6 +21,7 @@ export default function LocationSearch({
   onPick,
   onClose,
   title = "Location",
+  showSavedPlaces = true,
 }: {
   // The current location, or "".
   initial: string;
@@ -27,10 +29,13 @@ export default function LocationSearch({
   onPick: (choice: LocationChoice | null) => void;
   onClose: () => void;
   title?: string;
+  // Whether to offer the user's own places ("Work", "Gym").
+  showSavedPlaces?: boolean;
 }) {
   const [query, setQuery] = useState(initial);
   const [results, setResults] = useState<Results>({ query: "", rows: [], failed: false });
   const [recent, setRecent] = useState<string[]>([]);
+  const [saved, setSaved] = useState<SavedPlace[]>([]);
   // undefined while being found; null if it isn't available.
   const [near, setNear] = useState<Coords | null | undefined>(undefined);
   const latest = useRef(0);
@@ -40,7 +45,12 @@ export default function LocationSearch({
     fetchRecentLocations()
       .then(setRecent)
       .catch(() => {});
-  }, []);
+    if (showSavedPlaces) {
+      fetchSavedPlaces()
+        .then((places) => setSaved(places ?? []))
+        .catch(() => {});
+    }
+  }, [showSavedPlaces]);
 
   const typed = query.trim();
   const searching = isSearchable(typed);
@@ -57,7 +67,8 @@ export default function LocationSearch({
   }, [typed, searching, near]);
 
   const isLoading = searching && (near === undefined || (near !== null && results.query !== typed));
-  const usual = matchingRecent(typed, recent, initial);
+  const own = matchingRecent(typed, saved.map((p) => savedPlaceLabel(p.name)), initial);
+  const usual = matchingRecent(typed, recent, initial).filter((place) => !findSavedPlace(place, saved));
 
   function pick(choice: LocationChoice | null) {
     Keyboard.dismiss();
@@ -107,6 +118,21 @@ export default function LocationSearch({
           keyboardDismissMode="on-drag"
           automaticallyAdjustKeyboardInsets
         >
+          {own.length > 0 && (
+            <>
+              <Text style={[styles.section, styles.sectionRow]}>Your places</Text>
+              {own.map((name) => (
+                <Option
+                  key={name}
+                  icon="bookmark-outline"
+                  title={name}
+                  detail={findSavedPlace(name, saved)?.address}
+                  onPress={() => pick({ text: name, kind: "recent" })}
+                />
+              ))}
+            </>
+          )}
+
           {searching && (
             <>
               <View style={styles.sectionRow}>

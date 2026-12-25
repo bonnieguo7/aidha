@@ -1,12 +1,13 @@
 import type { PlaceType } from "../types/task";
-import { isFindable, savedPlaceName, type SavedPlaceName, type SavedPlaces } from "./savedPlaces";
+import { builtInPlace, findSavedPlace, isFindable, placeNameFrom, savedPlaceLabel, type SavedPlace } from "./savedPlaces";
 
 // What stands between an arrival reminder and working, worst first.
 export type ArrivalStatus =
-  | { kind: "off" | "unavailable" | "choosePlace" | "needsAccess" | "shown" | "checking" | "notSetUp" | "ready" }
+  | { kind: "off" | "unavailable" | "needsAccess" | "shown" | "checking" | "notSetUp" | "ready" }
   // Couldn't find out whether it's been set.
-  | { kind: "unknownPlace"; name: SavedPlaceName }
-  | { kind: "setPlace"; name: SavedPlaceName };
+  | { kind: "unknownPlace"; name: string }
+  // Somewhere only the user can say.
+  | { kind: "setPlace"; name: string };
 
 export function arrivalStatus(input: {
   isOn: boolean;
@@ -14,7 +15,7 @@ export function arrivalStatus(input: {
   text: string;
   placeType: PlaceType | null;
   // Null if they couldn't be read.
-  places: SavedPlaces | null;
+  places: SavedPlace[] | null;
   hasAccess: boolean;
   remindedAt?: string | null;
   // Whether the phone is watching for it: null while finding out, undefined
@@ -24,10 +25,10 @@ export function arrivalStatus(input: {
   if (!input.isOn) return { kind: "off" };
   if (!input.isAvailable) return { kind: "unavailable" };
   if (input.remindedAt) return { kind: "shown" };
-  const name = savedPlaceName(input.text);
-  if (name && !input.places) return { kind: "unknownPlace", name };
-  if (name && !input.places![name]) return { kind: "setPlace", name };
-  if (!name && !isFindable(input.text, input.placeType)) return { kind: "choosePlace" };
+  const isSaved = findSavedPlace(input.text, input.places ?? []) !== null;
+  if (!isSaved && (builtInPlace(input.text) || !isFindable(input.text, input.placeType))) {
+    return { kind: input.places ? "setPlace" : "unknownPlace", name: placeNameFrom(input.text) };
+  }
   if (!input.hasAccess) return { kind: "needsAccess" };
   if (input.isWatching === null) return { kind: "checking" };
   return { kind: input.isWatching === false ? "notSetUp" : "ready" };
@@ -42,15 +43,13 @@ export function arrivalMessage(status: ArrivalStatus): string {
     case "shown":
       return "You've been reminded. Switch off and on to be reminded again.";
     case "setPlace":
-      return `Aidha doesn't know where ${status.name} is yet.`;
+      return `Aidha doesn't know where ${savedPlaceLabel(status.name)} is yet.`;
     case "unknownPlace":
-      return `Couldn't check where ${status.name} is. Try again when you're online.`;
+      return `Couldn't check where ${savedPlaceLabel(status.name)} is. Try again when you're online.`;
     case "checking":
       return "Setting up…";
     case "notSetUp":
       return "Not set up yet. Check your connection, or pick the exact place.";
-    case "choosePlace":
-      return "Pick the exact place, so Aidha knows when you're there.";
     case "needsAccess":
       return "Needs Always location access, so it works while Aidha is closed.";
     case "ready":

@@ -208,6 +208,14 @@ it("finds a named place once, shares circles, and skips places it can't know", a
   expect(await arrivals.isWatchingFor("d")).toBe(false);
 });
 
+it("watches a place the user named themselves", async () => {
+  mockDb.saved_places.push({ name: "Gym", address: "5 Oak St", latitude: 40.9, longitude: -74 });
+  mockDb.tasks = [receipt({ id: "g", location_raw_text: "the gym", location_place_type: "category" })];
+  await arrivals.syncArrivals();
+  expect(mockGeocode).not.toHaveBeenCalled();
+  expect(mockPhone.regions).toMatchObject([{ latitude: 40.9 }]);
+});
+
 it("never looks up an unset work, or watches without Always access", async () => {
   mockDb.saved_places = [];
   await arrivals.syncArrivals();

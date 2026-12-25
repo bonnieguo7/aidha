@@ -15,7 +15,7 @@ import {
   setArrivalFences,
 } from "./geofences";
 import { ensureNotificationPermission, notifyArrived } from "./notifications";
-import { fetchSavedPlaces, isFindable, savedPlaceName, type SavedPlaces } from "./savedPlaces";
+import { builtInPlace, fetchSavedPlaces, findSavedPlace, isFindable, type SavedPlace } from "./savedPlaces";
 import { supabase } from "./supabase";
 import { withTimeout } from "./withTimeout";
 
@@ -56,11 +56,12 @@ export function isDueBy(datetime: string | null, now: Date): boolean {
   return day <= now;
 }
 
-async function locate(task: TaskRow, places: SavedPlaces | null): Promise<Coords | null> {
+async function locate(task: TaskRow, places: SavedPlace[]): Promise<Coords | null> {
   const text = task.location_raw_text;
   if (!text) return null;
-  const name = savedPlaceName(text);
-  if (name) return places?.[name] ?? null;
+  const saved = findSavedPlace(text, places);
+  if (saved) return saved;
+  if (builtInPlace(text)) return null;
   if (task.latitude !== null && task.longitude !== null) return { latitude: task.latitude, longitude: task.longitude };
   if (!isFindable(text, task.location_place_type)) return null;
   const near = await Location.getLastKnownPositionAsync().catch(() => null);
@@ -103,8 +104,7 @@ async function sync(): Promise<void> {
   if (error || !data) return;
   const tasks = data as TaskRow[];
 
-  const needsPlaces = tasks.some((task) => savedPlaceName(task.location_raw_text));
-  const places = needsPlaces ? await fetchSavedPlaces() : {};
+  const places = tasks.length > 0 ? await fetchSavedPlaces() : [];
   if (!places) return;
 
   const found: Reminder[] = [];

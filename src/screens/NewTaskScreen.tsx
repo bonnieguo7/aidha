@@ -40,6 +40,7 @@ import { effectivePriority } from "../lib/priority";
 import { fetchRecentLocations } from "../lib/recentLocations";
 import { refreshHabitReminders } from "../lib/habitReminders";
 import { findPlace, shouldResolvePlace, withPlace, type PlaceMatch } from "../lib/resolvePlace";
+import { fetchSavedPlaces, findSavedPlace, savedPlaceLabel, type SavedPlace } from "../lib/savedPlaces";
 import { updateDepartureForTask } from "../lib/scheduleDeparture";
 import { supabase } from "../lib/supabase";
 import { syncDueNotification } from "../lib/syncDueNotification";
@@ -110,6 +111,8 @@ export default function NewTaskScreen() {
   // The user's usual places, offered as the answer buttons whenever the model
   // asks where something is. Kept on the device - never sent to the model.
   const [recentLocations, setRecentLocations] = useState<string[]>([]);
+  const [savedPlaces, setSavedPlaces] = useState<SavedPlace[]>([]);
+  const usualLocations = [...savedPlaces.map((p) => savedPlaceLabel(p.name)), ...recentLocations];
   // Changes to existing items the AI proposed, waiting for Confirm.
   const [pending, setPending] = useState<{ changes: ChatChange[]; lines: ChangeLine[]; snapshot: ChatSnapshot } | null>(null);
   const [isApplying, setIsApplying] = useState(false);
@@ -130,6 +133,9 @@ export default function NewTaskScreen() {
   useFocusEffect(
     useCallback(() => {
       fetchRecentLocations().then(setRecentLocations);
+      fetchSavedPlaces()
+        .then((places) => places && setSavedPlaces(places))
+        .catch(() => {});
     }, [])
   );
   // Whether the pending task's field editor is open beneath its card - toggled
@@ -155,7 +161,10 @@ export default function NewTaskScreen() {
   const [pickedPlace, setPickedPlace] = useState<string | null>(null);
   // Look up the actual place whenever the result's location changes.
   const typedPlace =
-    result?.location && result.location.raw_text !== pickedPlace && shouldResolvePlace(result.location)
+    result?.location &&
+    result.location.raw_text !== pickedPlace &&
+    !findSavedPlace(result.location.raw_text, savedPlaces) &&
+    shouldResolvePlace(result.location)
       ? result.location.raw_text
       : null;
   useEffect(() => {
@@ -225,13 +234,13 @@ export default function NewTaskScreen() {
           // right away, then - when the model said what kind of place it is
           // ("Amtrak station") - the real ones nearest the user, looked up on
           // Google, ahead of them.
-          setSuggestions(mergeLocationOptions([], recentLocations));
+          setSuggestions(mergeLocationOptions([], usualLocations));
           if (response.placeQuery) {
             setIsFindingPlaces(true);
             fetchNearbyPlaces(response.placeQuery, response.placeType).then((places) => {
               if (thisQuestion !== questionId.current) return;
               setIsFindingPlaces(false);
-              setSuggestions(mergeLocationOptions(places, recentLocations));
+              setSuggestions(mergeLocationOptions(places, usualLocations));
             });
           }
         } else {
