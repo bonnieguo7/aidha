@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { getDayBounds } from "../lib/dayLayout";
 import { withoutDuplicates } from "../lib/externalEvents";
@@ -41,14 +41,18 @@ function summarize(tasks: TaskRow[], fromCalendar: number): string {
 // between days. Starts on `initialDate` (today by default).
 export default function DayView({
   onOpenTask,
+  onDateChange,
   initialDate,
 }: {
   onOpenTask: (task: TaskRow) => void;
+  // Told which day is on show, including the first.
+  onDateChange?: (date: Date) => void;
   initialDate?: Date;
 }) {
   const [date, setDate] = useState(() => (initialDate ? getDayBounds(initialDate).start : startOfToday()));
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
+  useEffect(() => onDateChange?.(date), [date, onDateChange]);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Tapping through days quickly fires overlapping requests; only the latest

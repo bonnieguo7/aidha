@@ -1,4 +1,4 @@
-import { canSaveManualTask, createBlankTask, finalizeManualTask } from "../manualTask";
+import { canSaveManualTask, createBlankTask, createTaskOn, finalizeManualTask } from "../manualTask";
 
 describe("createBlankTask", () => {
   it("is an undated, untitled task", () => {
@@ -16,6 +16,26 @@ describe("createBlankTask", () => {
 
   it("returns a fresh object each time", () => {
     expect(createBlankTask()).not.toBe(createBlankTask());
+  });
+});
+
+describe("createTaskOn", () => {
+  const now = new Date(2026, 11, 24, 16, 20);
+
+  it("starts at 9 on a day ahead", () => {
+    expect(createTaskOn(new Date(2027, 0, 5, 14), now)).toMatchObject({
+      datetime: "2027-01-05T09:00:00",
+      date_certainty: "exact",
+    });
+  });
+
+  it("starts at the next full hour today, staying on today", () => {
+    expect(createTaskOn(new Date(2026, 11, 24), now).datetime).toBe("2026-12-24T17:00:00");
+    expect(createTaskOn(new Date(2026, 11, 24), new Date(2026, 11, 24, 23, 30)).datetime).toBe("2026-12-24T23:00:00");
+  });
+
+  it("has no date for a day gone by", () => {
+    expect(createTaskOn(new Date(2026, 11, 23), now)).toEqual(createBlankTask());
   });
 });
 

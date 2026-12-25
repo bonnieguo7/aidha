@@ -35,6 +35,13 @@ export function itemEnd(task: TimedTask): Date | null {
   return new Date(start.getTime() + (task.duration_minutes ?? 0) * 60_000);
 }
 
+// True for an event that has already happened. A task that's past its time isn't
+// over: it still needs doing.
+export function isPastEvent(task: TimedTask & Pick<TaskRow, "type">, now: Date): boolean {
+  const end = task.type === "event" ? itemEnd(task) : null;
+  return end !== null && end <= now;
+}
+
 // True from an item's start until its end - never for one with no duration.
 export function isInProgress(task: TimedTask, now: Date): boolean {
   if (!task.duration_minutes) return false;

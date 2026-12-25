@@ -20,6 +20,18 @@ export function createBlankTask(): ParsedTask {
   };
 }
 
+const pad = (n: number) => String(n).padStart(2, "0");
+
+// A blank task on a chosen day: at 9 in the morning, or the next full hour if
+// it's today. A day gone by is left out, since nothing new is due then.
+export function createTaskOn(day: Date, now: Date): ParsedTask {
+  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  if (midnight(day) < midnight(now)) return createBlankTask();
+  const hour = midnight(day) > midnight(now) ? 9 : Math.min(now.getHours() + 1, 23);
+  const date = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+  return { ...createBlankTask(), datetime: `${date}T${pad(hour)}:00:00`, date_certainty: "exact" };
+}
+
 export function canSaveManualTask(task: ParsedTask): boolean {
   return task.title.trim().length > 0;
 }
