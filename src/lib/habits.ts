@@ -135,6 +135,13 @@ export function monthGrid(monthStart: Date): (Date | null)[][] {
   return weeks;
 }
 
+// Whether a check-in is worth a stamp. Something done several times a day gets
+// one when the day's last is in, not for every glass of water. Each time counts
+// for a weekly or monthly habit, since those are on different days.
+export function isWorthCelebrating(cadence: HabitCadence, progress: HabitProgress): boolean {
+  return cadence !== "daily" || progress.met;
+}
+
 const UNIT: Record<HabitCadence, [string, string]> = {
   daily: ["day", "days"],
   weekly: ["week", "weeks"],
@@ -238,6 +245,7 @@ export function finalizeHabit(draft: HabitDraft): HabitDraft {
     ...(draft.health_metric !== undefined
       ? { health_metric: draft.health_metric, health_goal: draft.health_metric ? draft.health_goal ?? null : null }
       : {}),
+    ...(draft.icon !== undefined ? { icon: draft.icon } : {}),
     title: draft.title.trim(),
     cadence: draft.cadence,
     target_count: target,

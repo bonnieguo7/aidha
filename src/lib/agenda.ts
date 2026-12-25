@@ -1,17 +1,15 @@
 import type { TaskRow } from "../types/task";
+import { weekDays } from "./calendarGrid";
 import { eventsOnDay, type ExternalEvent } from "./externalEvents";
 import { dayKey } from "./habits";
-import { groupOpenTasks } from "./taskSections";
+import { DEFAULT_TASK_PRIORITY, effectivePriority } from "./priority";
 
 export type AgendaItem = { kind: "task"; task: TaskRow } | { kind: "external"; event: ExternalEvent };
 
-export interface AgendaSection {
+export interface AgendaDay {
   key: string;
-  // "past" is a day before today, listed only while it's picked in the calendar.
-  kind: "past" | "overdue" | "day" | "anytime";
   title: string;
-  // Set for "past" and "day".
-  day: Date | null;
+  day: Date;
   items: AgendaItem[];
 }
 
@@ -47,107 +45,51 @@ function dayItems(tasks: TaskRow[], external: ExternalEvent[], day: Date): Agend
   return items.sort((a, b) => startOf(a) - startOf(b));
 }
 
-// Everything open, as one list: what's overdue, today, what can be done any
-// time, then each coming day that has something. The day picked in the calendar
-// is always listed, even when it's empty, so there's somewhere to jump to.
-export function buildAgenda({
-  open,
-  dated,
-  external,
-  pickedDay,
-  externalUntil,
-  now,
-}: {
-  // Tasks and events that aren't done.
-  open: TaskRow[];
-  // Everything dated in the calendar's visible weeks, done or not. Only used
-  // for a picked day that has passed.
-  dated: TaskRow[];
-  external: ExternalEvent[];
-  pickedDay: Date;
-  // How far ahead calendar events are listed; past it, only the picked day's are.
-  externalUntil: Date;
-  now: Date;
-}): AgendaSection[] {
-  const today = startOfDay(now);
-  const picked = startOfDay(pickedDay);
-  const groups = Object.fromEntries(groupOpenTasks(open, now).map((s) => [s.key, s.data])) as Record<string, TaskRow[]>;
-  const sections: AgendaSection[] = [];
+// Whether something belongs on a day. A flexible task's date is only a nudge, so
+// it's listed with the undated ones instead.
+const hasDay = (t: TaskRow) => Boolean(t.datetime) && !t.requires_downtime;
 
-  if (picked < today) {
-    const key = dayKey(picked);
-    const rows = dated.filter((t) => t.datetime && !t.requires_downtime && dayKey(new Date(t.datetime)) === key);
-    sections.push({ key, kind: "past", title: dayTitle(picked, now), day: picked, items: dayItems(rows, external, picked) });
-  }
-
-  if (groups.overdue) {
-    sections.push({
-      key: "overdue",
-      kind: "overdue",
-      title: "Overdue",
-      day: null,
-      items: groups.overdue.map((task) => ({ kind: "task", task })),
-    });
-  }
-
-  const stillAhead = external.filter((e) => new Date(e.end) > now);
-  sections.push({
-    key: dayKey(today),
-    kind: "day",
-    title: "Today",
-    day: today,
-    items: dayItems(groups.today ?? [], stillAhead, today),
-  });
-
-  if (groups.anytime) {
-    sections.push({
-      key: "anytime",
-      kind: "anytime",
-      title: "Anytime",
-      day: null,
-      items: groups.anytime.map((task) => ({ kind: "task", task })),
-    });
-  }
-
-  const upcoming = new Map<string, { day: Date; tasks: TaskRow[] }>();
-  const addDay = (day: Date) => {
-    const key = dayKey(day);
-    if (!upcoming.has(key)) upcoming.set(key, { day, tasks: [] });
-    return upcoming.get(key)!;
-  };
-  for (const task of groups.upcoming ?? []) addDay(startOfDay(new Date(task.datetime!))).tasks.push(task);
-  for (let day = addDays(today, 1); day < externalUntil; day = addDays(day, 1)) {
-    if (eventsOnDay(external, day).length > 0) addDay(day);
-  }
-  if (picked > today) addDay(picked);
-
-  for (const { day, tasks } of [...upcoming.values()].sort((a, b) => a.day.getTime() - b.day.getTime())) {
-    const listed = day < externalUntil || day.getTime() === picked.getTime() ? external : [];
-    sections.push({
-      key: dayKey(day),
-      kind: "day",
-      title: dayTitle(day, now),
-      day,
-      items: dayItems(tasks, listed, day),
-    });
-  }
-  return sections;
+// What's dated in the weeks on show, done or not, with the open ones as they
+// were last loaded: those have fresher leave-by times and new repeats.
+export function withLatest(dated: TaskRow[], open: TaskRow[]): TaskRow[] {
+  return [...new Map([...dated, ...open].map((t) => [t.id, t])).values()];
 }
 
-// The days that get a dot: exactly those with something to show when picked.
-export function markedDays(open: TaskRow[], dated: TaskRow[], now: Date): Set<string> {
-  const today = dayKey(now);
-  const days = new Set<string>();
-  const add = (rows: TaskRow[], past: boolean) => {
-    for (const t of rows) {
-      if (!t.datetime || t.requires_downtime) continue;
-      const key = dayKey(new Date(t.datetime));
-      if (key < today === past) days.add(key);
-    }
-  };
-  add(dated, true);
-  add(open, false);
-  return days;
+// Everything on one day, done or not, and nothing from any other.
+export function agendaDay(rows: TaskRow[], external: ExternalEvent[], date: Date, now: Date): AgendaDay {
+  const day = startOfDay(date);
+  const key = dayKey(day);
+  const tasks = rows.filter((t) => hasDay(t) && dayKey(new Date(t.datetime!)) === key);
+  return { key, title: dayTitle(day, now), day, items: dayItems(tasks, external, day) };
+}
+
+// The days of `date`'s week that have something on them.
+export function agendaWeek(rows: TaskRow[], external: ExternalEvent[], date: Date, now: Date): AgendaDay[] {
+  return weekDays(date)
+    .map((day) => agendaDay(rows, external, day, now))
+    .filter((d) => d.items.length > 0);
+}
+
+export function weekTitle(date: Date, now: Date): { name: string | null; range: string } {
+  const [first, , , , , , last] = weekDays(date);
+  const thisWeek = weekDays(now)[0];
+  const weeksAway = Math.round((first.getTime() - thisWeek.getTime()) / (7 * 86_400_000));
+  const name = { [-1]: "Last week", 0: "This week", 1: "Next week" }[weeksAway] ?? null;
+  const short = (d: Date) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return { name, range: `${short(first)} - ${short(last)}` };
+}
+
+const PRIORITY_RANK = { high: 0, normal: 1, low: 2 };
+const rank = (t: TaskRow) => PRIORITY_RANK[effectivePriority(t) ?? DEFAULT_TASK_PRIORITY];
+
+// Open things that aren't tied to a day, the most important first.
+export function anytimeTasks(open: TaskRow[]): TaskRow[] {
+  return open.filter((t) => !hasDay(t)).sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title));
+}
+
+// The days that get a dot: those with something to show when picked.
+export function markedDays(rows: TaskRow[]): Set<string> {
+  return new Set(rows.filter(hasDay).map((t) => dayKey(new Date(t.datetime!))));
 }
 
 export interface ArchiveSection {

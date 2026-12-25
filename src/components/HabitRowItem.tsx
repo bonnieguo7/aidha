@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
-import { cadenceLabel, progressLabel, streakLabel } from "../lib/habits";
+import { amountLabel } from "../lib/habitAmount";
+import { cadenceLabel, MAX_TARGET, progressLabel, streakLabel } from "../lib/habits";
 import { colors, radius, type } from "../lib/theme";
 import type { HabitStatus } from "../lib/useHabits";
 
@@ -22,10 +23,14 @@ export default function HabitRowItem({
   onUncheck: () => void;
   onPress: () => void;
 }) {
-  const { habit, progress } = status;
+  const { habit, progress, amount } = status;
   const canUndo = progress.done > 0;
   const details = [
-    progress.target > 1 || progress.met ? progressLabel(habit.cadence, progress) : cadenceLabel(habit.cadence, 1),
+    progress.target > 1 || progress.met
+      ? progressLabel(habit.cadence, progress)
+      : amount
+        ? `${amountLabel(amount)} today`
+        : cadenceLabel(habit.cadence, 1),
     progress.streak > 0 ? `🔥 ${streakLabel(habit.cadence, progress.streak)}` : null,
   ].filter(Boolean);
 
@@ -63,9 +68,9 @@ export default function HabitRowItem({
           {details.join(" · ")}
         </Text>
       </Pressable>
-      {progress.target > 1 && (
+      {progress.target > 1 && progress.target <= MAX_TARGET.daily && (
         <View style={styles.dots} importantForAccessibility="no" accessibilityElementsHidden>
-          {Array.from({ length: Math.min(progress.target, 7) }, (_, i) => (
+          {Array.from({ length: progress.target }, (_, i) => (
             <View key={i} style={[styles.dot, i < progress.done && styles.dotDone]} />
           ))}
         </View>
@@ -120,6 +125,9 @@ const styles = StyleSheet.create({
   },
   dots: {
     flexDirection: "row",
+    flexWrap: "wrap",
+    // Five to a row.
+    maxWidth: 51,
     gap: 4,
     marginLeft: 10,
   },

@@ -14,6 +14,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import AddButton from "../components/AddButton";
 import CompleteCircle from "../components/CompleteCircle";
 import LeftButton from "../components/LeftButton";
 import EventIcon from "../components/EventIcon";
@@ -34,6 +35,7 @@ import { itemEnd } from "../lib/duration";
 import { groupFlexibleByPriority } from "../lib/priorityTiers";
 import { refreshUpcomingDepartures } from "../lib/refreshUpcomingDepartures";
 import { updateDepartureForTask } from "../lib/scheduleDeparture";
+import { openManualForm } from "../lib/openManualForm";
 import { openInMaps } from "../lib/maps";
 import { snoozeTask } from "../lib/snoozeTask";
 import { supabase } from "../lib/supabase";
@@ -229,6 +231,10 @@ export default function TodayScreen({ navigation }: Props) {
     (navigation.getParent() as any)?.navigate("New Task");
   }
 
+  function addByHand() {
+    openManualForm(navigation, "Today");
+  }
+
   const isBrandNew = allTasks.length === 0 && habits.statuses.length === 0;
 
   const hasAnything =
@@ -295,7 +301,10 @@ export default function TodayScreen({ navigation }: Props) {
           <Text style={styles.dateLabel}>
             {now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }).toUpperCase()}
           </Text>
-          <Text style={styles.title}>Today</Text>
+          <View style={styles.titleRow}>
+            <Text style={styles.title}>Today</Text>
+            <AddButton onPress={addByHand} />
+          </View>
 
           {error && <Text style={styles.error}>{error}</Text>}
 
@@ -310,7 +319,8 @@ export default function TodayScreen({ navigation }: Props) {
                       : "Nothing on deck today. Nice."}
                   </Text>
                   <Pressable
-                    onPress={goToNewTask}
+                    // A first task starts in the chat, which is what sets Aidha apart.
+                    onPress={isBrandNew ? goToNewTask : addByHand}
                     style={({ pressed }) => [styles.emptyButton, pressed && styles.pressed]}
                     accessibilityRole="button"
                   >
@@ -752,12 +762,17 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     letterSpacing: 0.5,
   },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 2,
+    marginBottom: 16,
+  },
   title: {
     fontSize: type.heading,
     fontWeight: "700",
     color: colors.textPrimary,
-    marginTop: 2,
-    marginBottom: 16,
   },
   error: {
     color: colors.danger,

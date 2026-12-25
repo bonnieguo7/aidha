@@ -7,6 +7,7 @@ import HabitCalendar from "../components/HabitCalendar";
 import HabitFields from "../components/HabitFields";
 import HabitTimerPanel from "../components/HabitTimerPanel";
 import { timerMinutes } from "../lib/habitDuration";
+import { amountParts, countToOffer, habitAmount } from "../lib/habitAmount";
 import { clearTimer, startTimer, subscribeTimers, useHabitTimer } from "../lib/habitTimer";
 import { useAccomplishments } from "../lib/AccomplishmentsContext";
 import { refreshHabitReminders } from "../lib/habitReminders";
@@ -286,6 +287,11 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
           lookbackStart()
         )
       : status?.progress;
+  const healthValue = reading?.day === shownDay ? reading.value : null;
+  const amount = progress ? habitAmount(habit, progress.met, healthValue) : null;
+  // With something measured, the number below says it.
+  const showsReading = amount !== null && healthValue !== null && healthValue > 0;
+  const offeredCount = countToOffer(habit);
   const period = selected
     ? `that ${habit.cadence === "daily" ? "day" : habit.cadence === "weekly" ? "week" : "month"}`
     : periodPhrase(habit.cadence);
@@ -339,19 +345,21 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
           <>
             {habit.health_metric && (
               <View style={styles.health}>
-                <Text style={styles.healthText}>
-                  {!healthAvailable()
-                    ? "Apple Health needs the newest build of Aidha."
-                    : reading?.day !== shownDay
-                      ? "Reading Apple Health…"
-                      : reading.value === null
-                        ? "Couldn't read Apple Health just now."
-                        : reading.value === 0
-                          ? selected
-                            ? "Nothing in Apple Health for that day."
-                            : "Nothing in Apple Health yet today. If that's wrong, check Aidha's access in the Health app."
-                          : readingLabel(habit.health_metric, reading.value, habit.health_goal, !selected)}
-                </Text>
+                {!showsReading && (
+                  <Text style={styles.healthText}>
+                    {!healthAvailable()
+                      ? "Apple Health needs the newest build of Aidha."
+                      : reading?.day !== shownDay
+                        ? "Reading Apple Health…"
+                        : reading.value === null
+                          ? "Couldn't read Apple Health just now."
+                          : reading.value === 0
+                            ? selected
+                              ? "Nothing in Apple Health for that day."
+                              : "Nothing in Apple Health yet today. If that's wrong, check Aidha's access in the Health app."
+                            : readingLabel(habit.health_metric, reading.value, habit.health_goal, !selected)}
+                  </Text>
+                )}
                 {HEALTH_METRICS[habit.health_metric].goal && reading?.day === shownDay && reading.value !== null && (
                   <View style={styles.track}>
                     <View
@@ -366,10 +374,13 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
             )}
             <View style={styles.statusRow}>
               <View style={styles.stat}>
-                <Text style={styles.statValue}>
-                  {progress.done}/{progress.target}
+                <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>
+                  {amount ? amountParts(amount)[0] : `${progress.done}/${progress.target}`}
+                  {amount && <Text style={styles.statOf}>{amountParts(amount)[1]}</Text>}
                 </Text>
-                <Text style={styles.statLabel}>Done {period}</Text>
+                <Text style={styles.statLabel}>
+                  {amount ? `${amount.unit.charAt(0).toUpperCase()}${amount.unit.slice(1)}` : "Done"} {period}
+                </Text>
               </View>
               <View style={styles.stat}>
                 <Text style={styles.statValue}>🔥 {progress.streak}</Text>
@@ -425,6 +436,29 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
         )}
       </View>
 
+      {offeredCount !== null && !selected && (
+        <View style={styles.offer}>
+          <View style={styles.offerBody}>
+            <Text style={styles.offerTitle}>Count up to {offeredCount}?</Text>
+            <Text style={styles.offerText}>
+              Check in {offeredCount} times a day instead of once.
+              {checkins && checkins.length > 0
+                ? ` Days you've already done will show as 1 of ${offeredCount}, so your streak starts over.`
+                : ""}
+            </Text>
+          </View>
+          <Pressable
+            onPress={() => handleChange({ target_count: offeredCount })}
+            style={styles.offerButton}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={`Count up to ${offeredCount}`}
+          >
+            <Text style={styles.offerButtonText}>Turn on</Text>
+          </Pressable>
+        </View>
+      )}
+
       {checkins && (
         <>
           <Text style={styles.sectionTitle}>History</Text>
@@ -473,6 +507,41 @@ const styles = StyleSheet.create({
   },
   health: {
     marginBottom: 14,
+  },
+  offer: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: colors.surface,
+    borderRadius: radius.medium,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 14,
+    marginTop: 12,
+  },
+  offerBody: {
+    flex: 1,
+  },
+  offerTitle: {
+    fontSize: type.body,
+    fontWeight: "700",
+    color: colors.textPrimary,
+  },
+  offerText: {
+    fontSize: type.caption,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  offerButton: {
+    backgroundColor: colors.accentSoft,
+    borderRadius: radius.pill,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+  },
+  offerButtonText: {
+    fontSize: type.body,
+    fontWeight: "700",
+    color: colors.accent,
   },
   healthText: {
     fontSize: type.body,
@@ -527,6 +596,10 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     color: colors.textPrimary,
     fontVariant: ["tabular-nums"],
+  },
+  statOf: {
+    fontSize: type.large,
+    color: colors.textSecondary,
   },
   statLabel: {
     fontSize: type.caption,

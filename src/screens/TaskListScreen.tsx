@@ -13,18 +13,29 @@ import {
   Text,
   View,
 } from "react-native";
+import AddButton from "../components/AddButton";
 import { ExternalAgendaRow, TaskAgendaRow } from "../components/AgendaRow";
 import CalendarStrip from "../components/CalendarStrip";
+import { SegmentedControl } from "../components/FieldEditorUI";
 import { useAccomplishments } from "../lib/AccomplishmentsContext";
-import { buildAgenda, markedDays, type AgendaSection } from "../lib/agenda";
+import {
+  agendaDay,
+  agendaWeek,
+  anytimeTasks,
+  markedDays,
+  weekTitle,
+  withLatest,
+  type AgendaDay,
+} from "../lib/agenda";
 import { archivePastEvents } from "../lib/autoArchivePastEvents";
-import { visibleRange, type CalendarMode } from "../lib/calendarGrid";
+import { visibleRange, weekDays, type CalendarMode } from "../lib/calendarGrid";
 import { completeTask } from "../lib/completeTask";
 import { deleteTask } from "../lib/deleteTask";
-import { isInProgress } from "../lib/duration";
+import { isInProgress, isPastEvent } from "../lib/duration";
 import { ensureRecurringReminders } from "../lib/ensureRecurringReminders";
-import { coveredDays, withoutDuplicates } from "../lib/externalEvents";
+import { coveredDays, isEventOver, withoutDuplicates } from "../lib/externalEvents";
 import { dayKey } from "../lib/habits";
+import { openManualForm } from "../lib/openManualForm";
 import { refreshUpcomingDepartures } from "../lib/refreshUpcomingDepartures";
 import { restoreTask } from "../lib/restoreTask";
 import { supabase } from "../lib/supabase";
@@ -37,69 +48,49 @@ import type { TaskRow } from "../types/task";
 
 type Props = NativeStackScreenProps<TasksStackParamList, "TaskList">;
 
-// How far ahead the list shows the phone's calendar events.
-const UPCOMING_DAYS = 14;
+// "Anytime" holds what isn't tied to a day, which has no place in the other two.
+type ScheduleView = "day" | "week" | "anytime";
 
-const addDays = (d: Date, days: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + days);
 const formatTime = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-// The heading already gives the day, so a row only adds what that leaves out.
-function rowMeta(section: AgendaSection, task: TaskRow, now: Date): string | null {
-  if (!task.datetime) return null;
-  if (section.kind === "overdue") return formatDate(task.datetime);
-  // A flexible task's date is a reminder, not a deadline.
-  if (section.kind === "anytime") return null;
-  if (section.kind === "day" && isInProgress(task, now)) return "Now";
-  return formatTime(task.datetime);
-}
+// Past its time and still not done. An event is just over.
+const isLate = (task: TaskRow, now: Date) =>
+  task.type === "task" && !task.is_completed && new Date(task.datetime!) < now && !isInProgress(task, now);
 
-function rowDetail(section: AgendaSection, task: TaskRow): string | null {
+function anytimeDetail(task: TaskRow): string | null {
   const parts = [task.recurring_frequency && capitalize(task.recurring_frequency)];
-  if (section.kind === "anytime") {
-    if (task.type === "event") parts.push("No date yet");
-    else if (task.priority === "high") parts.push("High priority");
-    if (task.datetime) parts.push(`Reminder ${formatDate(task.datetime)}`);
-  }
+  if (task.type === "event") parts.push("No date yet");
+  else if (task.priority === "high") parts.push("High priority");
+  // A flexible task's date is a reminder, not a deadline.
+  if (task.datetime) parts.push(`Reminder ${formatDate(task.datetime)}`);
   return parts.filter(Boolean).join(" · ") || null;
 }
 
-// Everything ahead in one list, tasks and events together by day, under a
-// calendar that jumps to a day when it's tapped.
+// The tasks and events of one day or one week, picked in the calendar on top.
 export default function TaskListScreen({ navigation }: Props) {
   const { recordCompletion, recordUncompletion, undoCount } = useAccomplishments();
   const [mode, setMode] = useCalendarMode();
+  const [view, setView] = useState<ScheduleView>("day");
   const [pickedDay, setPickedDay] = useState(() => new Date());
-  const [visibleDay, setVisibleDay] = useState(() => new Date());
   const [open, setOpen] = useState<TaskRow[]>([]);
-  // Everything dated in the calendar's weeks, done or not: for days gone by.
+  // Everything dated in the calendar's weeks, done or not.
   const [dated, setDated] = useState<TaskRow[]>([]);
-  // Null until the user folds or unfolds it.
-  const [anytimeChoice, setAnytimeChoice] = useState<boolean | null>(null);
+  // The range `dated` was loaded for, so a new one isn't taken for empty.
+  const [datedFrom, setDatedFrom] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const externalUntil = addDays(today, UPCOMING_DAYS);
-  const range = visibleRange(visibleDay);
-  const upcomingCalendar = useExternalEvents(today, externalUntil);
-  const visibleCalendar = useExternalEvents(range.from, range.to);
-
-  const external = useMemo(() => {
-    const byId = new Map([...upcomingCalendar.events, ...visibleCalendar.events].map((e) => [e.id, e]));
-    return withoutDuplicates([...byId.values()], [...open, ...dated]);
-  }, [upcomingCalendar.events, visibleCalendar.events, open, dated]);
-  const sections = buildAgenda({ open, dated, external, pickedDay, externalUntil, now });
-  const marked = useMemo(
-    () => new Set([...markedDays(open, dated, new Date()), ...coveredDays(external)]),
-    [open, dated, external]
-  );
+  const range = visibleRange(pickedDay);
+  const calendar = useExternalEvents(range.from, range.to);
+  const rows = useMemo(() => withLatest(dated, open), [dated, open]);
+  const external = useMemo(() => withoutDuplicates(calendar.events, rows), [calendar.events, rows]);
+  const marked = useMemo(() => new Set([...markedDays(rows), ...coveredDays(external)]), [rows, external]);
+  const anytime = anytimeTasks(open);
   const isEmpty = open.length === 0 && external.length === 0;
-  // Folded so it can't push the coming days out of reach, unless it's all there is.
-  const isAnytimeOpen = anytimeChoice ?? !sections.some((s) => s.kind !== "anytime" && s.items.length > 0);
 
   // --- Loading ---
 
@@ -129,10 +120,13 @@ export default function TaskListScreen({ navigation }: Props) {
       .select("*")
       .gte("datetime", fromIso)
       .lt("datetime", toIso);
-    if (id === datedRequest.current && !fetchError) setDated((data ?? []) as TaskRow[]);
+    if (id !== datedRequest.current) return;
+    if (fetchError) setError(fetchError.message);
+    else setDated((data ?? []) as TaskRow[]);
+    setDatedFrom(fromIso);
   }, [fromIso, toIso]);
 
-  // Quiet after the first time, so coming back keeps the place in the list.
+  // Quiet after the first time, so coming back doesn't flash a spinner.
   useFocusEffect(
     useCallback(() => {
       loadOpen().finally(() => setIsLoading(false));
@@ -156,48 +150,63 @@ export default function TaskListScreen({ navigation }: Props) {
 
   async function handleRefresh() {
     setIsRefreshing(true);
-    upcomingCalendar.refresh();
-    visibleCalendar.refresh();
+    calendar.refresh();
     await Promise.all([loadOpen(), loadDated()]);
     setIsRefreshing(false);
   }
 
-  // --- Jumping to a day ---
-
   const scrollRef = useRef<ScrollView>(null);
   useScrollToTop(scrollRef);
-  const offsets = useRef<Record<string, number>>({});
-  // The section being jumped to. Kept until the list settles: a day that wasn't
-  // listed has no position yet, and adding or dropping one moves the others.
-  const jumpTarget = useRef<string | null>(null);
-  const jumpTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  useEffect(() => () => jumpTimers.current.forEach(clearTimeout), []);
 
-  function jump() {
-    const y = jumpTarget.current ? offsets.current[jumpTarget.current] : undefined;
-    if (y !== undefined) scrollRef.current?.scrollTo({ y: Math.max(0, y - 4), animated: true });
+  function showDay(day: Date) {
+    setPickedDay(day);
+    setView("day");
+  }
+
+  // In the week, a picked day is brought into view: at once if it's on screen,
+  // otherwise when its week is laid out.
+  const weekOffsets = useRef(new Map<string, number>());
+  const jumpTo = useRef<Date | null>(null);
+
+  function jumpToDay(shown: AgendaDay[]) {
+    const target = jumpTo.current;
+    if (!target || shown.length === 0) return;
+    // The week being left can still report its layout on the way out.
+    if (dayKey(weekDays(target)[0]) !== dayKey(weekDays(shown[0].day)[0])) return;
+    // A day with nothing on it isn't listed, so the next one that is.
+    const { key } = shown.find((d) => d.key >= dayKey(target)) ?? shown[shown.length - 1];
+    const y = weekOffsets.current.get(key);
+    if (y === undefined) return;
+    jumpTo.current = null;
+    const top = key === shown[0].key ? 0 : y;
+    requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: top, animated: true }));
   }
 
   function pickDay(day: Date) {
     setPickedDay(day);
-    setVisibleDay(day);
-    const key = dayKey(day);
-    if (!sections.some((s) => s.key === key)) delete offsets.current[key];
-    jumpTarget.current = key;
-    jumpTimers.current.forEach(clearTimeout);
-    jumpTimers.current = [setTimeout(jump, 60), setTimeout(() => (jumpTarget.current = null), 800)];
+    if (view !== "week") return;
+    jumpTo.current = day;
+    if (dayKey(weekDays(day)[0]) === dayKey(weekDays(pickedDay)[0])) jumpToDay(agendaWeek(rows, external, day, now));
+    else weekOffsets.current.clear();
   }
 
   function changeMode(next: CalendarMode) {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    // Folding lands on the picked day's week if that's in the month on show.
-    if (next === "week" && dayKey(pickedDay).slice(0, 7) === dayKey(visibleDay).slice(0, 7)) setVisibleDay(pickedDay);
     setMode(next);
   }
 
   // --- Acting on a row ---
 
   const openArchive = useCallback(() => navigation.navigate("Archive"), [navigation]);
+  // Starts on the day being looked at. Today is what's shown to begin with, so
+  // it doesn't count as choosing one.
+  const pickedKey = dayKey(pickedDay);
+  const hasChosenDay = view !== "anytime" && pickedKey !== dayKey(now);
+  const addByHand = useCallback(
+    () => openManualForm(navigation, "Tasks", hasChosenDay ? pickedDay : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [navigation, hasChosenDay, pickedKey]
+  );
   useLayoutEffect(() => {
     // A bare icon, like the ones at the top of Today.
     const archive = (
@@ -211,12 +220,18 @@ export default function TaskListScreen({ navigation }: Props) {
         <Ionicons name="archive-outline" size={22} color={colors.textSecondary} />
       </Pressable>
     );
+    const actions = (
+      <View style={styles.headerActions}>
+        <AddButton onPress={addByHand} />
+        {archive}
+      </View>
+    );
     navigation.setOptions({
-      headerRight: () => archive,
+      headerRight: () => actions,
       // iOS 26 otherwise draws a glass circle behind header buttons.
-      unstable_headerRightItems: () => [{ type: "custom", element: archive, hidesSharedBackground: true }],
+      unstable_headerRightItems: () => [{ type: "custom", element: actions, hidesSharedBackground: true }],
     });
-  }, [navigation, openArchive]);
+  }, [navigation, openArchive, addByHand]);
 
   // Resolves to false if it couldn't be saved.
   async function handleToggle(task: TaskRow): Promise<boolean> {
@@ -238,10 +253,12 @@ export default function TaskListScreen({ navigation }: Props) {
       return false;
     }
     if (completed) recordCompletion(task, next);
-    configureRemovalAnimation();
+    const isLeaving = view === "anytime";
+    if (isLeaving) configureRemovalAnimation();
     setOpen((prev) => [...prev.filter((t) => t.id !== task.id), ...(next ? [next] : [])]);
-    loadDated();
-    return true;
+    await loadDated();
+    // On its day it stays, now ticked, so its row must come back into view.
+    return isLeaving;
   }
 
   async function handleDelete(task: TaskRow) {
@@ -253,111 +270,157 @@ export default function TaskListScreen({ navigation }: Props) {
     setDated((prev) => prev.filter((t) => t.id !== task.id));
   }
 
-  function renderSection(section: AgendaSection) {
-    const isPicked = section.day !== null && dayKey(section.day) === dayKey(pickedDay);
-    const isToday = section.day !== null && dayKey(section.day) === dayKey(now);
-    const isFolded = section.kind === "anytime" && !isAnytimeOpen;
+  function taskRow(task: TaskRow, isFirst: boolean, compact = false) {
+    const isAnytime = view === "anytime";
     return (
-      <View
-        key={section.key}
-        style={styles.section}
-        onLayout={(e) => {
-          offsets.current[section.key] = e.nativeEvent.layout.y;
-          if (section.key === jumpTarget.current) jump();
-        }}
-      >
-        {section.kind === "anytime" ? (
-          <Pressable
-            onPress={() => {
-              LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-              setAnytimeChoice(!isAnytimeOpen);
-            }}
-            style={({ pressed }) => [styles.sectionHeader, pressed && styles.pressed]}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: isAnytimeOpen }}
-            accessibilityLabel={`Anytime, ${section.items.length}`}
-          >
-            <Text style={styles.sectionTitle}>
-              Anytime <Text style={styles.count}>{section.items.length}</Text>
-            </Text>
-            <Ionicons name={isFolded ? "chevron-down" : "chevron-up"} size={16} color={colors.textSecondary} />
-          </Pressable>
-        ) : (
-          <View style={styles.sectionHeader}>
-            <Text
-              style={[styles.sectionTitle, section.kind === "overdue" && styles.overdue, isPicked && styles.picked]}
-              accessibilityRole="header"
-            >
-              {section.title}
-            </Text>
-            {section.day && (isToday || isPicked) && (
-              <Pressable
-                onPress={() => navigation.navigate("DaySchedule", { date: section.day!.toISOString() })}
-                hitSlop={10}
-                style={({ pressed }) => [styles.dayView, pressed && styles.pressed]}
-                accessibilityRole="button"
-                accessibilityLabel={`Day view, ${section.title}`}
-              >
-                <Ionicons name="time-outline" size={15} color={colors.accentDark} />
-                <Text style={styles.dayViewText}>Day view</Text>
-              </Pressable>
-            )}
-          </View>
-        )}
-        {isFolded ? null : section.items.length === 0 ? (
-          <Text style={styles.nothing}>{section.kind === "past" ? "Nothing on this day." : "Nothing planned."}</Text>
-        ) : (
-          <View style={styles.card}>
-            {section.items.map((item, i) =>
-              item.kind === "external" ? (
-                <ExternalAgendaRow key={item.event.id} event={item.event} day={section.day!} isFirst={i === 0} />
-              ) : (
-                <TaskAgendaRow
-                  key={item.task.id}
-                  task={item.task}
-                  meta={rowMeta(section, item.task, now)}
-                  detail={rowDetail(section, item.task)}
-                  isUrgent={section.kind === "overdue"}
-                  isFirst={i === 0}
-                  onOpen={() => navigation.navigate("EditTask", { task: item.task })}
-                  onToggle={() => handleToggle(item.task)}
-                  onDelete={() => handleDelete(item.task)}
-                />
-              )
-            )}
-          </View>
+      <TaskAgendaRow
+        key={task.id}
+        task={task}
+        meta={isAnytime ? null : isInProgress(task, now) && !task.is_completed ? "Now" : formatTime(task.datetime!)}
+        detail={isAnytime ? anytimeDetail(task) : task.recurring_frequency && capitalize(task.recurring_frequency)}
+        isUrgent={!isAnytime && isLate(task, now)}
+        isOver={!isAnytime && isPastEvent(task, now)}
+        compact={compact}
+        isFirst={isFirst}
+        onOpen={() => navigation.navigate("EditTask", { task })}
+        onToggle={() => handleToggle(task)}
+        onDelete={() => handleDelete(task)}
+      />
+    );
+  }
+
+  function dayCard({ day, items }: AgendaDay, compact = false) {
+    return (
+      <View style={styles.card}>
+        {items.map((item, i) =>
+          item.kind === "external" ? (
+            <ExternalAgendaRow
+              key={item.event.id}
+              event={item.event}
+              day={day}
+              isFirst={i === 0}
+              isOver={isEventOver(item.event, day, now)}
+              compact={compact}
+            />
+          ) : (
+            taskRow(item.task, i === 0, compact)
+          )
         )}
       </View>
     );
   }
 
+  function renderDay() {
+    const shown = agendaDay(rows, external, pickedDay, now);
+    return (
+      <>
+        <View style={styles.heading}>
+          <Text style={styles.headingText} accessibilityRole="header">
+            {shown.title}
+          </Text>
+          <Pressable
+            onPress={() => navigation.navigate("DaySchedule", { date: shown.day.toISOString() })}
+            hitSlop={10}
+            style={({ pressed }) => [styles.byHour, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={`${shown.title} by hour`}
+          >
+            <Ionicons name="time-outline" size={15} color={colors.accentDark} />
+            <Text style={styles.byHourText}>By hour</Text>
+          </Pressable>
+        </View>
+        {shown.items.length > 0 ? dayCard(shown) : <Text style={styles.nothing}>Nothing on this day.</Text>}
+      </>
+    );
+  }
+
+  function renderWeek() {
+    const days = agendaWeek(rows, external, pickedDay, now);
+    const { name, range: dates } = weekTitle(pickedDay, now);
+    return (
+      <>
+        <View style={styles.heading}>
+          <Text style={styles.headingText} accessibilityRole="header">
+            {name ?? dates}
+            {name && <Text style={styles.headingDates}>{`  ${dates}`}</Text>}
+          </Text>
+        </View>
+        {days.length === 0 && <Text style={styles.nothing}>Nothing this week.</Text>}
+        {days.map((d) => (
+          <View
+            key={d.key}
+            style={styles.weekDay}
+            onLayout={(e) => {
+              weekOffsets.current.set(d.key, e.nativeEvent.layout.y);
+              jumpToDay(days);
+            }}
+          >
+            <Pressable
+              onPress={() => showDay(d.day)}
+              hitSlop={{ top: 6, bottom: 6 }}
+              style={({ pressed }) => [styles.weekDayHeader, pressed && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityHint="Shows only this day"
+            >
+              <Text style={[styles.weekDayTitle, d.key === dayKey(now) && styles.isToday]}>{d.title}</Text>
+              <Ionicons name="chevron-forward" size={14} color={colors.textMuted} />
+            </Pressable>
+            {dayCard(d, true)}
+          </View>
+        ))}
+      </>
+    );
+  }
+
+  function renderAnytime() {
+    if (anytime.length === 0) return <Text style={styles.nothing}>Things without a date show up here.</Text>;
+    return <View style={styles.card}>{anytime.map((task, i) => taskRow(task, i === 0))}</View>;
+  }
+
+  const isWaiting = isLoading || (view !== "anytime" && datedFrom !== fromIso);
+
   return (
     <View style={styles.container}>
-      <CalendarStrip
-        mode={mode}
-        onModeChange={changeMode}
-        visibleDay={visibleDay}
-        onVisibleDayChange={setVisibleDay}
-        selectedDay={pickedDay}
-        onSelectDay={pickDay}
-        marked={marked}
-      />
-      {isLoading ? (
+      <View style={styles.views}>
+        <SegmentedControl
+          options={[
+            { label: "Day", value: "day" as ScheduleView },
+            { label: "Week", value: "week" as ScheduleView },
+            { label: anytime.length > 0 ? `Anytime (${anytime.length})` : "Anytime", value: "anytime" as ScheduleView },
+          ]}
+          value={view}
+          onChange={setView}
+        />
+      </View>
+      {view !== "anytime" && (
+        <CalendarStrip
+          mode={mode}
+          onModeChange={changeMode}
+          selectedDay={pickedDay}
+          onSelectDay={pickDay}
+          onStep={setPickedDay}
+          onToday={() => setPickedDay(new Date())}
+          selectsWeek={view === "week"}
+          marked={marked}
+        />
+      )}
+      {isWaiting ? (
         <View style={styles.centered}>
           <ActivityIndicator color={colors.accent} />
         </View>
       ) : (
         <ScrollView
+          // A different day or week starts from its top.
+          key={`${view}${view === "week" ? dayKey(weekDays(pickedDay)[0]) : pickedKey}`}
           ref={scrollRef}
           contentContainerStyle={styles.content}
-          onScrollBeginDrag={() => (jumpTarget.current = null)}
           refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.accent} />}
         >
           {error && <Text style={styles.error}>{error}</Text>}
-          {sections.map(renderSection)}
+          {view === "day" ? renderDay() : view === "week" ? renderWeek() : renderAnytime()}
           {isEmpty && !error && (
             <Pressable
-              onPress={() => (navigation.getParent() as any)?.navigate("New Task")}
+              onPress={addByHand}
               style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
               accessibilityRole="button"
             >
@@ -376,6 +439,11 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
+  headerActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+  },
   headerAction: {
     padding: 4,
   },
@@ -390,40 +458,37 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 16,
     paddingTop: 16,
-    // Room for the last days to scroll up near the top when picked.
-    paddingBottom: 160,
+    paddingBottom: 32,
   },
   error: {
     color: colors.danger,
     marginBottom: 12,
   },
-  section: {
-    marginBottom: 20,
+  views: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: colors.surface,
   },
-  sectionHeader: {
+  heading: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    minHeight: 28,
-    marginBottom: 6,
+    gap: 10,
+    minHeight: 30,
+    marginBottom: 10,
   },
-  sectionTitle: {
+  headingText: {
     flexShrink: 1,
-    fontSize: type.body,
+    fontSize: type.large,
     fontWeight: "700",
     color: colors.textPrimary,
   },
-  overdue: {
-    color: colors.warning,
-  },
-  picked: {
-    color: colors.accent,
-  },
-  count: {
+  headingDates: {
+    fontSize: type.body,
     fontWeight: "400",
     color: colors.textSecondary,
   },
-  dayView: {
+  byHour: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
@@ -432,10 +497,28 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
-  dayViewText: {
+  byHourText: {
     fontSize: type.caption,
     fontWeight: "700",
     color: colors.accentDark,
+  },
+  weekDay: {
+    marginBottom: 14,
+  },
+  weekDayHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: 4,
+    minHeight: 28,
+  },
+  weekDayTitle: {
+    fontSize: type.body,
+    fontWeight: "700",
+    color: colors.textPrimary,
+  },
+  isToday: {
+    color: colors.accent,
   },
   card: {
     backgroundColor: colors.surface,

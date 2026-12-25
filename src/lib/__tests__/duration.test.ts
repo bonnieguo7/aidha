@@ -1,4 +1,5 @@
 import {
+  isPastEvent,
   formatDuration,
   itemEnd,
   isInProgress,
@@ -85,6 +86,22 @@ describe("isInProgress", () => {
     const task = { ...event("2026-11-14T19:00:00", 120), type: "task" as const };
     expect(isInProgress(task, at("2026-11-14T20:00:00"))).toBe(true);
     expect(isInProgress(task, at("2026-11-14T21:00:00"))).toBe(false);
+  });
+});
+
+describe("isPastEvent", () => {
+  const now = new Date(2026, 11, 22, 12, 0);
+  const at = (hour: number) => new Date(2026, 11, 22, hour).toISOString();
+
+  it("is over once it ends, not while it's going", () => {
+    expect(isPastEvent({ type: "event", datetime: at(10), duration_minutes: 60 }, now)).toBe(true);
+    expect(isPastEvent({ type: "event", datetime: at(11), duration_minutes: 90 }, now)).toBe(false);
+    expect(isPastEvent({ type: "event", datetime: at(13), duration_minutes: null }, now)).toBe(false);
+  });
+
+  it("never counts a task, or an event with no date", () => {
+    expect(isPastEvent({ type: "task", datetime: at(10), duration_minutes: null }, now)).toBe(false);
+    expect(isPastEvent({ type: "event", datetime: null, duration_minutes: null }, now)).toBe(false);
   });
 });
 

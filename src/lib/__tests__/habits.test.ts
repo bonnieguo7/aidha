@@ -5,6 +5,7 @@ import { changedFields,
   dayKey,
   monthGrid,
   finalizeHabit,
+  isWorthCelebrating,
   habitProgress,
   latestCheckinThisPeriod,
   nextPeriodStart,
@@ -213,4 +214,12 @@ describe("changedFields", () => {
       reminder_time: "08:00",
     });
   });
+});
+
+it("celebrates a several-times-a-day habit only once it's done", () => {
+  const at = (done: number, target: number) => ({ done, target, met: done >= target, streak: 0 });
+  expect(isWorthCelebrating("daily", at(7, 8))).toBe(false);
+  expect(isWorthCelebrating("daily", at(8, 8))).toBe(true);
+  expect(isWorthCelebrating("daily", at(1, 1))).toBe(true);
+  expect(isWorthCelebrating("weekly", at(1, 3))).toBe(true);
 });

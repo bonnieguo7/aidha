@@ -1,8 +1,9 @@
-import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useRef, useState } from "react";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { SegmentedControl } from "./FieldEditorUI";
 import TimePickerField from "./TimePickerField";
+import { automaticIcon, chosenIcon, habitIcon, ICON_CHOICES } from "../lib/habitLook";
 import { cadenceLabel, formatReminderTime, MAX_TARGET } from "../lib/habits";
 import { healthAvailable, requestHealthAccess } from "../lib/health";
 import { goalFor, goalLabel, HEALTH_METRICS, parseGoal } from "../lib/healthHabits";
@@ -29,8 +30,8 @@ export default function HabitFields({
   // with its own Save button.
   instant?: boolean;
 }) {
-  const [open, setOpen] = useState<"repeats" | "health" | "reminder" | null>(null);
-  const toggle = (key: "repeats" | "health" | "reminder") => setOpen((current) => (current === key ? null : key));
+  const [open, setOpen] = useState<"icon" | "repeats" | "health" | "reminder" | null>(null);
+  const toggle = (key: "icon" | "repeats" | "health" | "reminder") => setOpen((current) => (current === key ? null : key));
 
   // Daily check-ins stand in for habit reminders, so say so.
   const [checkInsOn, setCheckInsOn] = useState(false);
@@ -95,6 +96,7 @@ export default function HabitFields({
     }
   }
 
+  const picked = chosenIcon(habit);
   const onceADay = Boolean(metric) && habit.cadence === "daily";
   const maxTarget = MAX_TARGET[habit.cadence];
   const target = onceADay ? 1 : Math.min(habit.target_count, maxTarget);
@@ -102,6 +104,49 @@ export default function HabitFields({
   return (
     <View style={styles.card}>
       <Row
+        label="Icon"
+        value={<MaterialCommunityIcons name={habitIcon(habit)} size={22} color={colors.accent} />}
+        spokenValue={ICON_CHOICES.find((choice) => choice.icon === habitIcon(habit))?.label}
+        expanded={open === "icon"}
+        onPress={() => toggle("icon")}
+      />
+      {open === "icon" && (
+        <View style={styles.editor}>
+          <Pressable
+            onPress={() => onChange({ icon: null })}
+            style={styles.choice}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: picked === null }}
+          >
+            <View style={styles.automatic}>
+              <MaterialCommunityIcons name={automaticIcon(habit)} size={22} color={colors.textSecondary} />
+              <Text style={styles.choiceText}>Match the name</Text>
+            </View>
+            {picked === null && <Ionicons name="checkmark" size={18} color={colors.accent} />}
+          </Pressable>
+          <View style={styles.icons}>
+            {ICON_CHOICES.map(({ icon, label }) => (
+              <Pressable
+                key={icon}
+                onPress={() => onChange({ icon })}
+                style={({ pressed }) => [styles.icon, icon === picked && styles.iconPicked, pressed && styles.disabled]}
+                accessibilityRole="radio"
+                accessibilityLabel={label}
+                accessibilityState={{ selected: icon === picked }}
+              >
+                <MaterialCommunityIcons
+                  name={icon}
+                  size={24}
+                  color={icon === picked ? colors.onSurfaceInverse : colors.textSecondary}
+                />
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      )}
+
+      <Row
+        divided
         label="Repeats"
         value={cadenceLabel(habit.cadence, target)}
         expanded={open === "repeats"}
@@ -248,12 +293,15 @@ export default function HabitFields({
 function Row({
   label,
   value,
+  spokenValue,
   expanded,
   onPress,
   divided = false,
 }: {
   label: string;
-  value: string;
+  value: ReactNode;
+  // For a value that isn't text.
+  spokenValue?: string;
   expanded: boolean;
   onPress: () => void;
   divided?: boolean;
@@ -263,13 +311,18 @@ function Row({
       onPress={onPress}
       style={[styles.row, divided && styles.divided]}
       accessibilityRole="button"
+      accessibilityLabel={spokenValue ? `${label}, ${spokenValue}` : undefined}
       accessibilityState={{ expanded }}
     >
       <Text style={styles.label}>{label}</Text>
       <View style={styles.rowEnd}>
-        <Text style={styles.value} numberOfLines={1}>
-          {value}
-        </Text>
+        {typeof value === "string" ? (
+          <Text style={styles.value} numberOfLines={1}>
+            {value}
+          </Text>
+        ) : (
+          value
+        )}
         <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={16} color={colors.textMuted} />
       </View>
     </Pressable>
@@ -368,6 +421,28 @@ const styles = StyleSheet.create({
   },
   disabled: {
     opacity: 0.4,
+  },
+  automatic: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  icons: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 6,
+    marginTop: 6,
+  },
+  icon: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.pill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  iconPicked: {
+    backgroundColor: colors.accent,
   },
   choice: {
     flexDirection: "row",

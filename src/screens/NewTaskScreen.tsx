@@ -34,7 +34,8 @@ import { applyChanges, describeChange, loadChatSnapshot, type ChangeLine, type C
 import { wantsLeavingBy } from "../lib/leavingBy";
 import { localIsoNow, localNaiveToUtcIso } from "../lib/localDatetime";
 import { getCurrentUserLocation } from "../lib/locationPermission";
-import { canSaveManualTask, createBlankTask, finalizeManualTask } from "../lib/manualTask";
+import { canSaveManualTask, createBlankTask, createTaskOn, finalizeManualTask } from "../lib/manualTask";
+import type { NewTabParams } from "../lib/openManualForm";
 import { fetchNearbyPlaces, mergeLocationOptions, type ReplyOption } from "../lib/placeSuggestions";
 import { effectivePriority } from "../lib/priority";
 import { fetchRecentLocations } from "../lib/recentLocations";
@@ -144,16 +145,27 @@ export default function NewTaskScreen() {
   // Manual mode: the user fills in the fields themselves instead of chatting.
   const [isManual, setIsManual] = useState(false);
   const [manualTask, setManualTask] = useState<ParsedTask>(createBlankTask);
+  // The tab the form was opened from, to go back to; null when it was the chat.
+  const [manualFrom, setManualFrom] = useState<"Today" | "Tasks" | null>(null);
 
-  // Set when a check-in notification opened the chat.
-  const params = useRoute().params as { open?: "checkin" | "debrief"; at?: number } | undefined;
+  // Set when a check-in notification or another tab's Add button opened this one.
+  const params = useRoute().params as NewTabParams | undefined;
   const [showCheckIn, setShowCheckIn] = useState(false);
   useEffect(() => {
     if (!params?.at) return;
+    if (params.open === "manual") {
+      setManualFrom(params.from);
+      // One that's already started is picked up again rather than lost.
+      if (!isManual || !manualTask.title.trim()) {
+        setManualTask(params.day ? createTaskOn(new Date(params.day), new Date()) : createBlankTask());
+      }
+      setIsManual(true);
+      return;
+    }
     resetScreen();
     showAnchor.current = true;
     setShowCheckIn(params.open === "checkin");
-    // Runs once per tapped notification.
+    // Runs once per opening.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params?.at]);
 
@@ -431,9 +443,10 @@ export default function NewTaskScreen() {
     ]);
   }
 
-  const canClear = messages.length > 0 && !isSaving && !isApplying;
+  const canClear = messages.length > 0 && !isSaving && !isApplying && !isManual;
   useLayoutEffect(() => {
     navigation.setOptions({
+      headerTitle: isManual ? "New task or event" : "Ask Aidha",
       headerRight: canClear
         ? () => (
             <Pressable onPress={confirmClearChat} hitSlop={8} style={styles.clearButton} accessibilityRole="button">
@@ -444,13 +457,17 @@ export default function NewTaskScreen() {
     });
     // confirmClearChat only uses setters and refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [navigation, canClear]);
+  }, [navigation, canClear, isManual]);
+
+  // What the request in progress began with, or null if there's none.
+  function openRequest(now: Date): string | null {
+    return messages.slice(requestStart(messages, now)).find((m) => m.role === "user")?.content ?? null;
+  }
 
   async function handleSave() {
     if (!shownResult || isFindingPlace) return;
     const last = messages[messages.length - 1];
-    const request = last ? messages.slice(requestStart(messages, new Date(last.at))) : [];
-    const firstMessage = request.find((m) => m.role === "user")?.content ?? shownResult.title;
+    const firstMessage = (last && openRequest(new Date(last.at))) ?? shownResult.title;
     const saved = await saveTask(shownResult, firstMessage, chosenPlace);
     if (saved) {
       clearDraft();
@@ -459,16 +476,38 @@ export default function NewTaskScreen() {
     }
   }
 
+  // Switches from the chat to the form, bringing along what was typed. The chat
+  // is left as it is, so Cancel goes back to it.
+  function openManualFromChat() {
+    const typed = draft.trim() || (pending ? null : openRequest(new Date()));
+    setManualFrom(null);
+    setManualTask({ ...createBlankTask(), title: typed ?? "" });
+    setIsManual(true);
+  }
+
+  function closeManual() {
+    setIsManual(false);
+    setManualTask(createBlankTask());
+    if (manualFrom) navigation.navigate(manualFrom);
+  }
+
   async function handleSaveManual() {
     if (!canSaveManualTask(manualTask)) return;
     const task = finalizeManualTask(manualTask);
     // There's no message to record as the original input, so the title stands in.
     const saved = await saveTask(task, task.title);
-    if (saved) {
+    if (!saved) return;
+    if (!manualFrom && !pending) {
+      // The form took over from whatever was being asked for in the chat.
       clearDraft();
       noteSaved(saved);
-      openSavedTask(saved);
+    } else {
+      // Anything unfinished in the chat is about something else, so it stays,
+      // and a note about this one would only interrupt it.
+      if (!pending && !result && openRequest(new Date()) === null) noteSaved(saved);
     }
+    closeManual();
+    if (!manualFrom) openSavedTask(saved);
   }
 
   function handleStartOver() {
@@ -546,7 +585,7 @@ export default function NewTaskScreen() {
         </ScrollView>
 
         <View style={styles.manualActionsBar}>
-          <Pressable accessibilityRole="button" onPress={clearDraft} disabled={isSaving} hitSlop={8}>
+          <Pressable accessibilityRole="button" onPress={closeManual} disabled={isSaving} hitSlop={12}>
             <Text style={styles.secondaryButtonText}>Cancel</Text>
           </Pressable>
           <Pressable
@@ -639,24 +678,18 @@ export default function NewTaskScreen() {
         </AssistantBubble>
 
         {!inProgress && (
-          <>
-            <Pressable accessibilityRole="button" onPress={() => setIsManual(true)} style={styles.manualEntry} hitSlop={8}>
-              <Ionicons name="create-outline" size={16} color={colors.accent} />
-              <Text style={styles.manualEntryText}>Or fill in the details yourself</Text>
-            </Pressable>
-            {/* Habits have their own tab, so the chat stays about tasks and events. */}
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => navigation.navigate("Habits", { screen: "NewHabit", initial: false })}
-              style={styles.habitHint}
-              hitSlop={8}
-            >
-              <Ionicons name="flame-outline" size={16} color={colors.textSecondary} />
-              <Text style={styles.habitHintText}>
-                Building a habit? <Text style={styles.habitHintLink}>Start one in Habits</Text>
-              </Text>
-            </Pressable>
-          </>
+          // Habits have their own tab, so the chat stays about tasks and events.
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => navigation.navigate("Habits", { screen: "NewHabit", initial: false })}
+            style={styles.habitHint}
+            hitSlop={8}
+          >
+            <Ionicons name="flame-outline" size={16} color={colors.textSecondary} />
+            <Text style={styles.habitHintText}>
+              Building a habit? <Text style={styles.habitHintLink}>Start one in Habits</Text>
+            </Text>
+          </Pressable>
         )}
 
         {current.map((message) => (
@@ -789,7 +822,19 @@ export default function NewTaskScreen() {
               )}
             </View>
           )}
-          <View style={[styles.inputBar, showSuggestions && styles.inputBarUnderSuggestions]}>
+          {/* Always here, so there's a way out of the chat at any point. */}
+          <View style={[styles.manualBar, showSuggestions && styles.manualBarUnderSuggestions]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityHint="Opens a form for adding a task or event without the chat"
+              onPress={openManualFromChat}
+              style={({ pressed }) => [styles.manualEntry, pressed && styles.buttonDisabled]}
+            >
+              <Ionicons name="create-outline" size={16} color={colors.accent} />
+              <Text style={styles.manualEntryText}>Create a task manually</Text>
+            </Pressable>
+          </View>
+          <View style={styles.inputBar}>
             <TextInput
               style={styles.replyInput}
               placeholder={suggestions.length > 0 ? "Or type your own..." : current.length === 0 ? "e.g. Dentist Friday at 3" : "Reply..."}
@@ -919,18 +964,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-end",
     paddingHorizontal: 16,
-    paddingTop: 10,
-    // Extra bottom padding beyond paddingTop's 10 - KeyboardAvoidingView
+    // Extra bottom padding - KeyboardAvoidingView
     // otherwise docks this bar flush against the top of the keyboard with
     // no breathing room.
     paddingBottom: 20,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
     backgroundColor: colors.surface,
-  },
-  // The suggestions bar above already draws the divider line.
-  inputBarUnderSuggestions: {
-    borderTopWidth: 0,
   },
   replyInput: {
     flex: 1,
@@ -999,13 +1037,21 @@ const styles = StyleSheet.create({
   buttonDisabled: {
     opacity: 0.5,
   },
+  manualBar: {
+    paddingHorizontal: 16,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  manualBarUnderSuggestions: {
+    borderTopWidth: 0,
+  },
   manualEntry: {
     flexDirection: "row",
     alignItems: "center",
     alignSelf: "flex-start",
     gap: 6,
-    paddingVertical: 6,
-    marginBottom: 10,
+    minHeight: 44,
   },
   habitHint: {
     flexDirection: "row",

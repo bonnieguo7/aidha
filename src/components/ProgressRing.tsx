@@ -4,6 +4,8 @@ import { Animated, StyleSheet, Text, View } from "react-native";
 import { colors, radius, type } from "../lib/theme";
 
 const FILL_MS = 350;
+// Below this the label needs to be smaller to fit.
+const SMALL_RING = 56;
 
 // A ring that fills clockwise as `value` goes from 0 to 1, with a label in the
 // middle, and turns solid with a checkmark when it's full. Drawn with borders:
@@ -49,7 +51,7 @@ export default function ProgressRing({
         {isFull ? (
           <Ionicons name="checkmark" size={size * 0.45} color={colors.onSurfaceInverse} />
         ) : (
-          <Text style={styles.label} maxFontSizeMultiplier={1.3} numberOfLines={1}>
+          <Text style={[styles.label, size < SMALL_RING && styles.labelSmall]} maxFontSizeMultiplier={1.3} numberOfLines={1}>
             {label}
           </Text>
         )}
@@ -92,5 +94,8 @@ const styles = StyleSheet.create({
     fontSize: type.large,
     fontWeight: "700",
     color: colors.textPrimary,
+  },
+  labelSmall: {
+    fontSize: type.caption,
   },
 });

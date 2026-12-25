@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRef } from "react";
 import { PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
-import { monthCells, step, visibleRange, weekDays, type CalendarMode } from "../lib/calendarGrid";
+import { monthCells, step, weekDays, type CalendarMode } from "../lib/calendarGrid";
 import { dayKey } from "../lib/habits";
 import { colors, radius, type } from "../lib/theme";
 
@@ -11,25 +11,27 @@ const SWIPE_THRESHOLD = 40;
 interface Props {
   mode: CalendarMode;
   onModeChange: (mode: CalendarMode) => void;
-  // Any day in the week or month on show.
-  visibleDay: Date;
-  onVisibleDayChange: (day: Date) => void;
+  // The calendar shows the week or month it's in.
   selectedDay: Date;
   onSelectDay: (day: Date) => void;
+  // Moving to another week or month, which selects a day in it.
+  onStep: (day: Date) => void;
+  onToday: () => void;
+  // Marks the selected day's whole week as well as the day.
+  selectsWeek: boolean;
   // Days with something on them, as dayKeys.
   marked: Set<string>;
 }
 
-// The calendar above the task list: one week that opens into the whole month.
+// The calendar above the schedule: one week that opens into the whole month.
 // Swipe sideways to move through time, down or up to open or fold it.
 export default function CalendarStrip(props: Props) {
-  const { mode, onModeChange, visibleDay, onVisibleDayChange, selectedDay, onSelectDay, marked } = props;
+  const { mode, onModeChange, selectedDay, onSelectDay, onStep, onToday, selectsWeek, marked } = props;
   const isMonth = mode === "month";
   const today = new Date();
-  const cells = isMonth ? monthCells(visibleDay) : weekDays(visibleDay);
-  const { from, to } = isMonth ? visibleRange(visibleDay) : { from: cells[0]!, to: cells[6]! };
-  const showsToday = dayKey(from) <= dayKey(today) && dayKey(today) <= dayKey(to);
-  const canReturn = dayKey(selectedDay) !== dayKey(today) || !showsToday;
+  const cells = isMonth ? monthCells(selectedDay) : weekDays(selectedDay);
+  const selectedWeek = selectsWeek ? new Set(weekDays(selectedDay).map(dayKey)) : null;
+  const canReturn = selectedWeek ? !selectedWeek.has(dayKey(today)) : dayKey(selectedDay) !== dayKey(today);
 
   // The responder is made once, so it reads the latest props from here.
   const latest = useRef(props);
@@ -45,7 +47,7 @@ export default function CalendarStrip(props: Props) {
         const now = latest.current;
         if (Math.abs(g.dx) > Math.abs(g.dy)) {
           if (Math.abs(g.dx) >= SWIPE_THRESHOLD) {
-            now.onVisibleDayChange(step(now.visibleDay, now.mode, g.dx < 0 ? 1 : -1));
+            now.onStep(step(now.selectedDay, now.mode, g.dx < 0 ? 1 : -1));
           }
         } else if (Math.abs(g.dy) >= SWIPE_THRESHOLD) {
           const next = g.dy > 0 ? "month" : "week";
@@ -57,7 +59,7 @@ export default function CalendarStrip(props: Props) {
 
   const arrow = (by: 1 | -1) => (
     <Pressable
-      onPress={() => onVisibleDayChange(step(visibleDay, mode, by))}
+      onPress={() => onStep(step(selectedDay, mode, by))}
       hitSlop={{ top: 6, bottom: 6 }}
       style={({ pressed }) => [styles.arrow, pressed && styles.pressed]}
       accessibilityRole="button"
@@ -79,17 +81,14 @@ export default function CalendarStrip(props: Props) {
           accessibilityHint={isMonth ? "Shows one week" : "Shows the whole month"}
         >
           <Text style={styles.monthLabel}>
-            {visibleDay.toLocaleDateString(undefined, { month: "long", year: "numeric" })}
+            {selectedDay.toLocaleDateString(undefined, { month: "long", year: "numeric" })}
           </Text>
           <Ionicons name={isMonth ? "chevron-up" : "chevron-down"} size={16} color={colors.accent} />
         </Pressable>
         <View style={styles.headerRight}>
           {canReturn && (
             <Pressable
-              onPress={() => {
-                onVisibleDayChange(today);
-                onSelectDay(today);
-              }}
+              onPress={onToday}
               hitSlop={{ top: 8, bottom: 8 }}
               style={({ pressed }) => [styles.todayButton, pressed && styles.pressed]}
               accessibilityRole="button"
@@ -114,15 +113,22 @@ export default function CalendarStrip(props: Props) {
         {cells.map((day, i) => {
           if (!day) return <View key={i} style={styles.cell} />;
           const isSelected = dayKey(day) === dayKey(selectedDay);
+          const inWeek = selectedWeek?.has(dayKey(day)) ?? false;
           const isToday = dayKey(day) === dayKey(today);
           const hasItems = marked.has(dayKey(day));
           return (
             <Pressable
               key={i}
               onPress={() => onSelectDay(day)}
-              style={styles.cell}
+              style={[
+                styles.cell,
+                inWeek && styles.cellInWeek,
+                inWeek && day.getDay() === 0 && styles.weekStart,
+                inWeek && day.getDay() === 6 && styles.weekEnd,
+              ]}
               accessibilityRole="button"
               accessibilityState={{ selected: isSelected }}
+              accessibilityHint={selectsWeek ? "Shows this day in its week" : "Shows only this day"}
               accessibilityLabel={`${day.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}${isToday ? ", today" : ""}${hasItems ? ", has items" : ""}`}
             >
               <View style={[styles.circle, isToday && styles.circleToday, isSelected && styles.circleSelected]}>
@@ -206,6 +212,17 @@ const styles = StyleSheet.create({
     minHeight: 44,
     alignItems: "center",
     justifyContent: "center",
+  },
+  cellInWeek: {
+    backgroundColor: colors.accentSoft,
+  },
+  weekStart: {
+    borderTopLeftRadius: radius.medium,
+    borderBottomLeftRadius: radius.medium,
+  },
+  weekEnd: {
+    borderTopRightRadius: radius.medium,
+    borderBottomRightRadius: radius.medium,
   },
   circle: {
     width: 32,

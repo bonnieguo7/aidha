@@ -1,4 +1,4 @@
-import { coveredDays, eventsOnDay, timeLabel, toExternalEvent, withoutDuplicates, type ExternalEvent } from "../externalEvents";
+import { coveredDays, eventsOnDay, isEventOver, timeLabel, toExternalEvent, withoutDuplicates, type ExternalEvent } from "../externalEvents";
 import type { TaskRow } from "../../types/task";
 
 const at = (s: string) => new Date(s);
@@ -42,6 +42,23 @@ describe("eventsOnDay / coveredDays", () => {
   it("marks every covered day", () => {
     expect([...coveredDays([overnight])].sort()).toEqual(["2026-12-02", "2026-12-03"]);
     expect([...coveredDays([event("Late", "2026-12-03T22:00:00", "2026-12-04T00:00:00")])]).toEqual(["2026-12-03"]);
+  });
+});
+
+describe("isEventOver", () => {
+  const now = new Date(2026, 11, 22, 12, 0);
+  const until = (day: number, hour = 0) => ({ end: new Date(2026, 11, day, hour).toISOString() });
+  const day = (n: number) => new Date(2026, 11, n);
+
+  it("is over when it ends", () => {
+    expect(isEventOver(until(22, 11), day(22), now)).toBe(true);
+    expect(isEventOver(until(22, 13), day(22), now)).toBe(false);
+  });
+
+  it("goes day by day when it spans several", () => {
+    expect(isEventOver(until(24), day(21), now)).toBe(true);
+    expect(isEventOver(until(24), day(22), now)).toBe(false);
+    expect(isEventOver(until(24), day(23), now)).toBe(false);
   });
 });
 

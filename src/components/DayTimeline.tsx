@@ -13,8 +13,8 @@ import {
   type BlockGeometry,
   type PositionedBlock,
 } from "../lib/dayLayout";
-import { itemEnd } from "../lib/duration";
-import { eventsOnDay, timeLabel, type ExternalEvent } from "../lib/externalEvents";
+import { isPastEvent, itemEnd } from "../lib/duration";
+import { eventsOnDay, isEventOver, timeLabel, type ExternalEvent } from "../lib/externalEvents";
 import { colors, radius, type } from "../lib/theme";
 import type { TaskRow } from "../types/task";
 import { useOpenCalendarEvent } from "../lib/useOpenCalendarEvent";
@@ -100,21 +100,25 @@ export default function DayTimeline({ date, tasks, external, isLoaded, isRefresh
         <View style={styles.allDayRow}>
           <Text style={styles.allDayLabel}>All day</Text>
           <View style={styles.allDayList}>
-            {allDay.map((event) => (
+            {allDay.map((event) => {
+              const isOver = isEventOver(event, dayStart, now);
+              return (
               <Pressable
                 key={event.id}
                 onPress={() => openEvent(event)}
-                style={styles.allDayChip}
+                style={[styles.allDayChip, isOver && styles.overBlock]}
                 accessibilityRole="button"
+                accessibilityValue={isOver ? { text: "Over" } : undefined}
               >
                 {isBirthday(event.title, event.calendarTitle) && (
-                  <MaterialCommunityIcons name="cake-variant-outline" size={15} color={colors.accent} />
+                  <MaterialCommunityIcons name="cake-variant-outline" size={15} color={isOver ? colors.textMuted : colors.accent} />
                 )}
-                <Text style={styles.allDayText} numberOfLines={1}>
+                <Text style={[styles.allDayText, isOver && styles.overTitle]} numberOfLines={1}>
                   {event.title}
                 </Text>
               </Pressable>
-            ))}
+              );
+            })}
           </View>
         </View>
       )}
@@ -138,6 +142,9 @@ export default function DayTimeline({ date, tasks, external, isLoaded, isRefresh
               <BlockView
                 key={block.id}
                 block={block}
+                isOver={
+                  block.kind === "external" ? isEventOver(block.external, dayStart, now) : isPastEvent(block.task, now)
+                }
                 geometry={blockGeometry(block, PX_PER_MINUTE, gridWidth)}
                 onOpen={() => (block.kind === "external" ? openEvent(block.external) : onOpenTask(block.task))}
               />
@@ -158,10 +165,13 @@ export default function DayTimeline({ date, tasks, external, isLoaded, isRefresh
 
 function BlockView({
   block,
+  isOver,
   geometry,
   onOpen,
 }: {
   block: PositionedBlock;
+  // An event that has already happened.
+  isOver: boolean;
   geometry: BlockGeometry;
   onOpen: () => void;
 }) {
@@ -172,14 +182,19 @@ function BlockView({
     const event = block.external;
     const time = timeLabel(event, new Date(event.start));
     return (
-      <Pressable accessibilityRole="button" onPress={onOpen} style={[styles.block, styles.eventBlock, geometry]}>
-        <View style={[styles.accentBar, { backgroundColor: colors.accent }]} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityValue={isOver ? { text: "Over" } : undefined}
+        onPress={onOpen}
+        style={[styles.block, styles.eventBlock, isOver && styles.overBlock, geometry]}
+      >
+        <View style={[styles.accentBar, { backgroundColor: isOver ? colors.border : colors.accent }]} />
         <View style={styles.blockBody}>
-          <Text style={styles.blockTitle} numberOfLines={roomForTwoLines ? 2 : 1}>
+          <Text style={[styles.blockTitle, isOver && styles.overTitle]} numberOfLines={roomForTwoLines ? 2 : 1}>
             {roomForTwoLines ? event.title : `${event.title} · ${time}`}
           </Text>
           {roomForTwoLines && (
-            <Text style={styles.blockMeta} numberOfLines={1}>
+            <Text style={[styles.blockMeta, isOver && styles.overMeta]} numberOfLines={1}>
               {time} · {event.calendarTitle}
             </Text>
           )}
@@ -189,9 +204,9 @@ function BlockView({
   }
 
   const { task } = block;
-  const done = task.is_completed;
-
   const isEvent = block.kind === "event";
+  // An event isn't something to finish, so it's never crossed out.
+  const done = task.is_completed && !isEvent;
   // "7:00 PM - 8:30 PM" once it has a duration; just the start otherwise.
   const end = task.duration_minutes ? itemEnd(task) : null;
   const start = task.datetime
@@ -201,24 +216,26 @@ function BlockView({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityValue={isOver ? { text: "Over" } : undefined}
       onPress={onOpen}
       style={[
         styles.block,
         isEvent ? styles.eventBlock : styles.taskBlock,
         done && styles.doneBlock,
+        isOver && styles.overBlock,
         geometry,
       ]}
     >
-      <View style={[styles.accentBar, { backgroundColor: isEvent ? colors.accent : colors.textMuted }]} />
+      <View style={[styles.accentBar, { backgroundColor: isOver ? colors.border : isEvent ? colors.accent : colors.textMuted }]} />
       <View style={styles.blockBody}>
         <Text
-          style={[styles.blockTitle, done && styles.doneTitle]}
+          style={[styles.blockTitle, done && styles.doneTitle, isOver && styles.overTitle]}
           numberOfLines={roomForTwoLines ? 2 : 1}
         >
           {roomForTwoLines ? task.title : `${task.title} · ${start}`}
         </Text>
         {roomForTwoLines && (
-          <Text style={styles.blockMeta} numberOfLines={1}>
+          <Text style={[styles.blockMeta, isOver && styles.overMeta]} numberOfLines={1}>
             {start}
             {task.location_raw_text ? ` · ${task.location_raw_text}` : ""}
           </Text>
@@ -318,6 +335,18 @@ const styles = StyleSheet.create({
   },
   doneBlock: {
     opacity: 0.55,
+  },
+  overBlock: {
+    backgroundColor: colors.surfaceAlt,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  overTitle: {
+    color: colors.textMuted,
+    fontWeight: "400",
+  },
+  overMeta: {
+    color: colors.textMuted,
   },
   accentBar: {
     width: 4,

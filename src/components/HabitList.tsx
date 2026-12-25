@@ -1,17 +1,17 @@
 import { Ionicons } from "@expo/vector-icons";
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useState } from "react";
-import HabitRingItem from "./HabitRingItem";
+import HabitBarItem from "./HabitBarItem";
+import { habitColorsFor } from "../lib/habitLook";
+import { periodPhrase } from "../lib/habits";
+import { summarizeHabits } from "../lib/habitSummary";
 import { colors, radius, type } from "../lib/theme";
 import { useHabits } from "../lib/useHabits";
 import type { HabitRow } from "../types/habit";
 
-// From this text size up, two rings to a row so names have room.
-const LARGE_TEXT_SCALE = 1.35;
-
-// The Habits tab: a progress ring for every habit, done-for-now ones included,
-// under a button for starting a new one. They keep their order as they're done,
-// so nothing moves out from under a tap. Tapping one opens it.
+// The Habits tab: a progress bar for every habit, done-for-now ones included,
+// under a button for starting a new one. Each can be checked off here or opened.
+// They keep their order as they're done, so nothing moves out from under a tap.
 export default function HabitList({
   onSelectHabit,
   onNewHabit,
@@ -19,9 +19,9 @@ export default function HabitList({
   onSelectHabit: (habit: HabitRow) => void;
   onNewHabit: () => void;
 }) {
-  const { statuses, isLoading, error, reload } = useHabits();
-  const { fontScale } = useWindowDimensions();
-  const itemWidth = fontScale >= LARGE_TEXT_SCALE ? "50%" : "33.33%";
+  // Finishing one lights its trophy, which is celebration enough without a stamp.
+  const { statuses, isLoading, error, reload, checkIn, uncheck, busyIds } = useHabits({ stamp: false });
+  const habitColors = habitColorsFor(statuses.map((s) => s.habit.id));
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   async function handleRefresh() {
@@ -30,7 +30,10 @@ export default function HabitList({
     setIsRefreshing(false);
   }
 
-  const doneCount = statuses.filter((s) => s.progress.met).length;
+  async function run(action: (habit: HabitRow) => Promise<string | null>, habit: HabitRow) {
+    const failure = await action(habit);
+    if (failure) Alert.alert("Couldn't save that", failure);
+  }
 
   if (isLoading) {
     return (
@@ -50,25 +53,35 @@ export default function HabitList({
       {statuses.length > 0 && (
         <>
           <View style={styles.headerRow}>
-            <Text style={styles.summary}>
-              {doneCount} of {statuses.length} done for now
-            </Text>
+            <View style={styles.counts}>
+              {summarizeHabits(statuses).map(({ cadence, done, total, headline }) => (
+                <Text key={cadence} style={styles.count} accessibilityLabel={headline}>
+                  <Text style={styles.countNumber}>
+                    {done}/{total}
+                  </Text>{" "}
+                  {periodPhrase(cadence)}
+                </Text>
+              ))}
+            </View>
             <Pressable onPress={onNewHabit} style={styles.newButton} hitSlop={6} accessibilityRole="button">
               <Ionicons name="add" size={16} color={colors.onSurfaceInverse} />
               <Text style={styles.newButtonText}>New habit</Text>
             </Pressable>
           </View>
-          <View style={styles.grid}>
-            {statuses.map((status) => (
-              <View key={status.habit.id} style={{ width: itemWidth }}>
-                <HabitRingItem
-                  status={status}
-                  onPress={() => onSelectHabit(status.habit)}
-                />
-              </View>
+          <View style={styles.rows}>
+            {statuses.map((status, i) => (
+              <HabitBarItem
+                key={status.habit.id}
+                status={status}
+                color={habitColors[i]}
+                busy={busyIds.has(status.habit.id)}
+                onCheckIn={() => run(checkIn, status.habit)}
+                onUncheck={() => run(uncheck, status.habit)}
+                onPress={() => onSelectHabit(status.habit)}
+              />
             ))}
           </View>
-          <Text style={styles.hint}>Tap a habit to check in or see more.</Text>
+          <Text style={styles.hint}>Tap a circle to check in, or hold it to undo. Tap a habit to see more.</Text>
         </>
       )}
       {statuses.length === 0 && !error && (
@@ -105,16 +118,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 12,
     marginBottom: 12,
   },
-  grid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    rowGap: 20,
-    backgroundColor: colors.surface,
-    borderRadius: radius.medium,
-    paddingVertical: 18,
-    paddingHorizontal: 6,
+  rows: {
+    gap: 10,
   },
   hint: {
     fontSize: type.caption,
@@ -122,9 +130,21 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginTop: 12,
   },
-  summary: {
+  // Wraps between counts, not inside one.
+  counts: {
+    flex: 1,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: 14,
+    rowGap: 2,
+  },
+  count: {
     fontSize: type.body,
     color: colors.textSecondary,
+  },
+  countNumber: {
+    fontWeight: "700",
+    color: colors.textPrimary,
   },
   newButton: {
     flexDirection: "row",

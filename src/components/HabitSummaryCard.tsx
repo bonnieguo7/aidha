@@ -1,15 +1,17 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { summarizeToday } from "../lib/habitSummary";
+import { summarizeHabits } from "../lib/habitSummary";
 import { colors, radius, type } from "../lib/theme";
 import type { HabitStatus } from "../lib/useHabits";
 import ProgressRing from "./ProgressRing";
 
-// Today's one-glance view of habits. Checking in happens on the Habits page,
+// Today's one-glance view of habits: a ring for the day, and smaller ones for the
+// week and month if there are habits for those. Checking in happens on the Habits page,
 // which tapping it opens. Renders nothing if the user has no habits.
 export default function HabitSummaryCard({ statuses, onPress }: { statuses: HabitStatus[]; onPress: () => void }) {
   if (statuses.length === 0) return null;
-  const { done, total, headline, detail } = summarizeToday(statuses);
+  const periods = summarizeHabits(statuses);
+  const isOnly = periods.length === 1;
 
   return (
     <View style={styles.section}>
@@ -21,15 +23,21 @@ export default function HabitSummaryCard({ statuses, onPress }: { statuses: Habi
         onPress={onPress}
         style={({ pressed }) => [styles.card, pressed && styles.pressed]}
         accessibilityRole="button"
-        accessibilityLabel={`Habits: ${headline}. ${detail}`}
+        accessibilityLabel={`Habits: ${periods.map((p) => `${p.headline}. ${p.detail}`).join(". ")}`}
         accessibilityHint="Opens your habits"
       >
-        <ProgressRing value={total > 0 ? done / total : 0} label={total > 0 ? `${done}/${total}` : "–"} size={60} stroke={6} />
-        <View style={styles.text}>
-          <Text style={styles.headline}>{headline}</Text>
-          <Text style={styles.detail} numberOfLines={2}>
-            {detail}
-          </Text>
+        <View style={styles.periods}>
+          {periods.map(({ cadence, done, total, headline, detail }) => (
+            <View key={cadence} style={styles.period}>
+              <ProgressRing value={done / total} label={`${done}/${total}`} size={isOnly ? 60 : 46} stroke={isOnly ? 6 : 5} />
+              <View style={styles.text}>
+                <Text style={[styles.headline, !isOnly && styles.headlineSmall]}>{headline}</Text>
+                <Text style={styles.detail} numberOfLines={2}>
+                  {detail}
+                </Text>
+              </View>
+            </View>
+          ))}
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
       </Pressable>
@@ -71,6 +79,15 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.6,
   },
+  periods: {
+    flex: 1,
+    gap: 14,
+  },
+  period: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+  },
   text: {
     flex: 1,
   },
@@ -78,6 +95,9 @@ const styles = StyleSheet.create({
     fontSize: type.large,
     fontWeight: "700",
     color: colors.textPrimary,
+  },
+  headlineSmall: {
+    fontSize: type.body,
   },
   detail: {
     fontSize: type.caption,

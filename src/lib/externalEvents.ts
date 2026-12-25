@@ -91,6 +91,13 @@ export function eventsOnDay(events: ExternalEvent[], day: Date): ExternalEvent[]
   return sortEvents(events.filter((e) => overlaps(e, from, to)));
 }
 
+// Whether an event's part on `day` has already happened. One that spans days is
+// over on each as that day ends.
+export function isEventOver(event: Pick<ExternalEvent, "end">, day: Date, now: Date): boolean {
+  const dayEnd = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime();
+  return Math.min(new Date(event.end).getTime(), dayEnd) <= now.getTime();
+}
+
 // The days (as "YYYY-MM-DD") an event covers, for calendar dots.
 export function coveredDays(events: ExternalEvent[]): Set<string> {
   const days = new Set<string>();

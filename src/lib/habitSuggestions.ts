@@ -16,7 +16,13 @@ export interface HabitSuggestionGroup {
   habits: HabitSuggestion[];
 }
 
-const daily = (title: string): HabitDraft => ({ title, cadence: "daily", target_count: 1, reminder_time: null, notes: null });
+const daily = (title: string, target_count = 1): HabitDraft => ({
+  title,
+  cadence: "daily",
+  target_count,
+  reminder_time: null,
+  notes: null,
+});
 const weekly = (title: string, target_count: number): HabitDraft => ({
   title,
   cadence: "weekly",
@@ -32,7 +38,7 @@ export const HABIT_SUGGESTIONS: HabitSuggestionGroup[] = [
     title: "Health",
     habits: [
       { emoji: "😴", draft: fromHealth(daily("Sleep 8 hours"), "sleep_hours", 8) },
-      { emoji: "💧", draft: daily("Drink 8 glasses of water") },
+      { emoji: "💧", draft: daily("Drink 8 glasses of water", 8) },
       { emoji: "🏃", draft: fromHealth(daily("Exercise for 30 minutes"), "exercise_minutes", 30) },
       { emoji: "🚶", draft: fromHealth(daily("Walk 10,000 steps"), "steps", 10000) },
       { emoji: "🥦", draft: daily("Eat fruits and vegetables") },
