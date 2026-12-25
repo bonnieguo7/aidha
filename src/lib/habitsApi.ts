@@ -28,9 +28,9 @@ export async function fetchHabitCheckins(since: Date, habitId?: string): Promise
 }
 
 export async function createHabit(draft: HabitDraft): Promise<{ data: HabitRow | null; error: string | null }> {
-  // The Health columns are only sent for a habit that uses them.
-  const { health_metric, health_goal, ...habit } = draft;
-  const row = health_metric ? { ...habit, health_metric, health_goal } : habit;
+  // The Health and icon columns are only sent for a habit that uses them.
+  const { health_metric, health_goal, icon, ...habit } = draft;
+  const row = { ...habit, ...(health_metric ? { health_metric, health_goal } : {}), ...(icon ? { icon } : {}) };
   const { data, error } = await supabase.from("habits").insert(row).select().single();
   return { data: (data as HabitRow | null) ?? null, error: error?.message ?? null };
 }

@@ -16,6 +16,7 @@ import {
 import HabitFields from "../components/HabitFields";
 import { refreshHabitReminders } from "../lib/habitReminders";
 import { healthAvailable, requestHealthAccess } from "../lib/health";
+import { withTitle } from "../lib/habitAmount";
 import { blankHabit, cadenceLabel, finalizeHabit } from "../lib/habits";
 import { createHabit, fetchHabits } from "../lib/habitsApi";
 import { HABIT_SUGGESTIONS, hasHabitTitled, type HabitSuggestion } from "../lib/habitSuggestions";
@@ -94,7 +95,7 @@ export default function NewHabitScreen({ navigation }: Props) {
             placeholder="What habit do you want to keep?"
             placeholderTextColor={colors.textMuted}
             value={draft.title}
-            onChangeText={(title) => setDraft((prev) => (prev ? { ...prev, title } : prev))}
+            onChangeText={(title) => setDraft((prev) => (prev ? withTitle(prev, title) : prev))}
             autoFocus={!fromSuggestion}
             multiline
           />

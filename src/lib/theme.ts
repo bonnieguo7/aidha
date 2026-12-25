@@ -29,7 +29,26 @@ export const colors = {
   // Red - errors and destructive actions. Kept clear of the rose accent.
   danger: "#B3261E",
   dangerSoft: "#F4DAD8",
+
+  // Gold - the trophy for a habit that's done, and nothing else.
+  gold: "#F7D774",
+  onGold: "#6B4700",
 } as const;
+
+export interface HabitColor {
+  strong: string;
+  soft: string;
+}
+
+// One for each habit on the Habits page. No green: that means done everywhere else.
+export const habitColors: readonly HabitColor[] = [
+  { strong: "#2F6690", soft: "#DCEBF5" }, // blue
+  { strong: "#A34E1B", soft: "#FAE3D3" }, // orange
+  { strong: "#6A4C93", soft: "#EBE3F5" }, // purple
+  { strong: "#A63D57", soft: "#FBE3E6" }, // rose
+  { strong: "#2B6E63", soft: "#DBEEE9" }, // teal
+  { strong: "#7A6200", soft: "#F5EBC4" }, // mustard
+];
 
 // Text sizes. `micro` is only for dense grids (calendar, timeline, charts).
 export const type = {

@@ -1,23 +1,11 @@
 import { useRef, useState } from "react";
-import * as Haptics from "expo-haptics";
 import { Animated, LayoutAnimation, Platform, UIManager } from "react-native";
+import { playSuccessHaptic } from "./haptics";
 
 // Older Android (pre-Fabric) needs this opt-in for LayoutAnimation to do
 // anything; harmless no-op everywhere else (iOS, and the new architecture).
 if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
-}
-
-// expo-haptics is a native module - on a dev-client binary built before it
-// was added, the native side isn't linked yet and notificationAsync rejects.
-// Swallow that so a missing rebuild degrades to "no buzz" instead of an
-// unhandled promise rejection breaking the completion flow.
-function playHaptic() {
-  try {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-  } catch {
-    // native module not linked in this binary yet - ignore.
-  }
 }
 
 // Shared "check something off" feel for any row that can be completed: a
@@ -39,7 +27,7 @@ export function useCompleteAnimation() {
   function playComplete(onComplete: () => Promise<boolean>) {
     if (isCompleting) return;
     setIsCompleting(true);
-    playHaptic();
+    playSuccessHaptic();
     Animated.timing(progress, {
       toValue: 1,
       duration: 180,

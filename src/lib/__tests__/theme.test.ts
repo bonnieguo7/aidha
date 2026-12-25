@@ -1,4 +1,4 @@
-import { colors } from "../theme";
+import { colors, habitColors } from "../theme";
 
 function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5]
@@ -21,6 +21,7 @@ const pairs: [keyof typeof colors, readonly (keyof typeof colors)[]][] = [
   ["warning", [...PAGE, "warningSoft"]],
   ["success", [...PAGE, "successSoft"]],
   ["danger", PAGE],
+  ["onGold", ["gold"]],
   ["onSurfaceInverse", ["accent", "accentDark", "success"]],
 ];
 
@@ -30,3 +31,7 @@ it.each(pairs.flatMap(([text, backs]) => backs.map((back) => [text, back] as con
     expect(contrast(colors[text], colors[back])).toBeGreaterThanOrEqual(4.5);
   }
 );
+
+it.each(habitColors)("habit color $strong is readable on a card, and under a white check", ({ strong }) => {
+  expect(contrast(strong, colors.surface)).toBeGreaterThanOrEqual(4.5);
+});

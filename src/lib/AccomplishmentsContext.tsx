@@ -5,7 +5,7 @@ import StampLanding from "../components/StampLanding";
 import { completionMessage, countToday } from "./accomplishments";
 import { undoCompleteTask } from "./completeTask";
 import { departureStamp, undoDeparture } from "./departures";
-import { streakLabel, type HabitProgress } from "./habits";
+import { isWorthCelebrating, streakLabel, type HabitProgress } from "./habits";
 import { useAuth } from "./AuthContext";
 import { fetchCompletionTimes } from "./fetchAccomplishments";
 import { refreshHabitReminders } from "./habitReminders";
@@ -28,7 +28,8 @@ interface AccomplishmentsValue {
   // Call right after a habit check-in is saved, with the habit's progress
   // including it: counts toward today and shows the toast (with the streak once
   // the goal is met).
-  recordCheckin: (habit: { title: string; cadence: HabitCadence }, progress: HabitProgress) => void;
+  // `stamp: false` leaves out the stamp, for a screen that celebrates its own way.
+  recordCheckin: (habit: { title: string; cadence: HabitCadence }, progress: HabitProgress, options?: { stamp?: boolean }) => void;
   // Call after a habit check-in is removed.
   recordCheckinRemoved: () => void;
   // Call right after "I left!" is saved, with the task as it was before: shows
@@ -89,10 +90,10 @@ export function AccomplishmentsProvider({ children }: { children: ReactNode }) {
     return todayCount.current;
   }, []);
 
-  const celebrate = useCallback((title: string, stamp: Stamp, onUndo?: () => void) => {
+  const celebrate = useCallback((title: string, stamp: Stamp | null, onUndo?: () => void) => {
     celebrationId.current += 1;
     setCelebration({ id: celebrationId.current, title, onUndo });
-    setLanding({ id: celebrationId.current, stamp });
+    setLanding(stamp && { id: celebrationId.current, stamp });
   }, []);
 
   const undo = useCallback(
@@ -125,13 +126,14 @@ export function AccomplishmentsProvider({ children }: { children: ReactNode }) {
   );
 
   const recordCheckin = useCallback(
-    ({ title, cadence }: { title: string; cadence: HabitCadence }, progress: HabitProgress) => {
+    ({ title, cadence }: { title: string; cadence: HabitCadence }, progress: HabitProgress, { stamp = true } = {}) => {
       const count = countOne();
+      if (!isWorthCelebrating(cadence, progress)) return;
       celebrate(
         progress.met && progress.streak >= 2
           ? `🔥 ${streakLabel(cadence, progress.streak)} in a row!`
           : completionMessage(count),
-        { id: `${title}-${count}`, kind: stampKindFor(title), title, at: new Date().toISOString() }
+        stamp ? { id: `${title}-${count}`, kind: stampKindFor(title), title, at: new Date().toISOString() } : null
       );
     },
     [countOne, celebrate]

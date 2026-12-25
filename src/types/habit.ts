@@ -25,6 +25,8 @@ export interface HabitRow {
   health_goal?: number | null;
   health_since?: string | null;
   health_checked_days?: string[];
+  // The icon the user picked, or null to go by the title.
+  icon?: string | null;
 }
 
 export interface HabitCheckin {
@@ -35,6 +37,7 @@ export interface HabitCheckin {
 
 // A habit before it's saved - from the AI or the manual form.
 export interface HabitDraft {
+  icon?: string | null;
   health_metric?: HealthMetric | null;
   health_goal?: number | null;
   title: string;
