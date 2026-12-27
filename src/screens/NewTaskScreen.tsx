@@ -31,6 +31,8 @@ import {
 } from "../lib/chatHistory";
 import { loadChatHistory, saveChatHistory } from "../lib/chatHistoryStore";
 import { applyChanges, describeChange, loadChatSnapshot, type ChangeLine, type ChatChange, type ChatSnapshot } from "../lib/chatChanges";
+import { batchIntro, draftFor } from "../lib/draftBatch";
+import { applyDraftPatch, draftPayload, draftReply, UNCHANGED_NOTE } from "../lib/draftChanges";
 import { wantsLeavingBy } from "../lib/leavingBy";
 import { localIsoNow, localNaiveToUtcIso } from "../lib/localDatetime";
 import { getCurrentUserLocation } from "../lib/locationPermission";
@@ -46,7 +48,7 @@ import { updateDepartureForTask } from "../lib/scheduleDeparture";
 import { supabase } from "../lib/supabase";
 import { syncDueNotification } from "../lib/syncDueNotification";
 import { colors, radius, type } from "../lib/theme";
-import type { ParsedTask, ParseTaskResponse, TaskRow } from "../types/task";
+import type { ConversationTurn, EditTaskResponse, ParsedTask, ParseTaskResponse, TaskRow } from "../types/task";
 import ArrivalReminder from "../components/ArrivalReminder";
 import ChangesCard from "../components/ChangesCard";
 import ChatSummary from "../components/ChatSummary";
@@ -57,6 +59,10 @@ import PlaceMatchPicker from "../components/PlaceMatchPicker";
 
 const OPENING_QUESTION = "What's on your mind?";
 const CONFIRMATION_MESSAGE = "Got it, here's what I've got:";
+
+// The real places found for something typed, and which one is picked (-1 keeps
+// the typed words).
+type PlaceChoice = { matches: PlaceMatch[]; selected: number };
 
 function AssistantBubble({ children }: { children: React.ReactNode }) {
   return (
@@ -90,7 +96,12 @@ export default function NewTaskScreen() {
   const [draft, setDraft] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [result, setResult] = useState<ParsedTask | null>(null);
+  // What's waiting to be saved: usually one, more when a message named several.
+  // The one in focus is the one being shown in full and changed.
+  const [batch, setBatch] = useState<ParsedTask[]>([]);
+  const [focus, setFocus] = useState(0);
+  const result: ParsedTask | null = batch[focus] ?? null;
+  const setResult = (task: ParsedTask) => setBatch((prev) => prev.map((t, i) => (i === focus ? task : t)));
   // The real places found for the result's location, and which one to use
   // (-1 keeps what the user typed).
   // `query` is what they were found for.
@@ -142,6 +153,19 @@ export default function NewTaskScreen() {
   // Whether the pending task's field editor is open beneath its card - toggled
   // by the pencil icon beside the card, independent of confirming/saving it.
   const [isEditingResult, setIsEditingResult] = useState(false);
+  // Texting changes to the result: the exchange so far while Aidha needs to know
+  // more, and its latest reply (a question, or that it couldn't do it). The reply
+  // is shown with the card, and joins the conversation once there's another message.
+  const [resultTurns, setResultTurns] = useState<ConversationTurn[]>([]);
+  const [resultReply, setResultReply] = useState<string | null>(null);
+  const editorJustOpened = useRef(false);
+  const titleFocused = useRef(false);
+  const groupJustOpened = useRef(false);
+  // Where the result starts in the scroll, the focused one within it, and the
+  // form within that.
+  const resultY = useRef(0);
+  const focusedY = useRef(0);
+  const formY = useRef(0);
   // Manual mode: the user fills in the fields themselves instead of chatting.
   const [isManual, setIsManual] = useState(false);
   const [manualTask, setManualTask] = useState<ParsedTask>(createBlankTask);
@@ -169,39 +193,152 @@ export default function NewTaskScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params?.at]);
 
-  // A location the user chose on the search screen, which isn't second-guessed.
-  const [pickedPlace, setPickedPlace] = useState<string | null>(null);
-  // Look up the actual place whenever the result's location changes.
-  const typedPlace =
-    result?.location &&
-    result.location.raw_text !== pickedPlace &&
-    !findSavedPlace(result.location.raw_text, savedPlaces) &&
-    shouldResolvePlace(result.location)
-      ? result.location.raw_text
-      : null;
+  // Locations the user chose on the search screen, which aren't second-guessed.
+  const [pickedPlaces, setPickedPlaces] = useState<string[]>([]);
+  // The words to look up for a draft's location, or null if they stand as typed.
+  function placeQuery(task: ParsedTask): string | null {
+    const { location } = task;
+    if (!location || pickedPlaces.includes(location.raw_text)) return null;
+    if (findSavedPlace(location.raw_text, savedPlaces) || !shouldResolvePlace(location)) return null;
+    return location.raw_text;
+  }
+
+  // Each place is looked up once and kept, so every draft remembers its own.
+  const foundPlaces = useRef(new Map<string, PlaceChoice>());
+  const placeLookups = useRef(new Map<string, Promise<PlaceChoice>>());
+  const [, setLookupsDone] = useState(0);
+  function lookUp(query: string): Promise<PlaceChoice> {
+    let lookup = placeLookups.current.get(query);
+    if (!lookup) {
+      lookup = findPlace(query)
+        .catch(() => [])
+        .then((matches) => {
+          const choice = { matches, selected: matches.length > 0 ? 0 : -1 };
+          foundPlaces.current.set(query, choice);
+          setLookupsDone((n) => n + 1);
+          return choice;
+        });
+      placeLookups.current.set(query, lookup);
+    }
+    return lookup;
+  }
+  function placeFor(task: ParsedTask): PlaceMatch | null {
+    const query = placeQuery(task);
+    const choice = query ? foundPlaces.current.get(query) : undefined;
+    return choice?.matches[choice.selected] ?? null;
+  }
+  // The ones not in focus need their places too.
+  useEffect(() => {
+    batch.forEach((task) => {
+      const query = placeQuery(task);
+      if (query) lookUp(query);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [batch]);
+
+  // Look up the actual place whenever the focused result's location changes.
+  const typedPlace = result ? placeQuery(result) : null;
   useEffect(() => {
     setPlaces({ query: null, matches: [], selected: -1 });
     if (!typedPlace) return;
     let current = true;
-    findPlace(typedPlace)
-      .catch(() => [])
-      .then((matches) => {
-        if (current) setPlaces({ query: typedPlace, matches, selected: matches.length > 0 ? 0 : -1 });
-      });
+    lookUp(typedPlace).then((choice) => {
+      if (current) setPlaces({ query: typedPlace, ...choice });
+    });
     return () => {
       current = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typedPlace]);
   const isFindingPlace = typedPlace !== null && places.query !== typedPlace;
   const chosenPlace = (!isFindingPlace && places.matches[places.selected]) || null;
   // What's shown and saved: the result with the found place as its location.
   const shownResult = result ? withPlace(result, chosenPlace) : null;
+  // Any of them still waiting on a place.
+  const isFindingAny =
+    isFindingPlace ||
+    batch.some((task) => {
+      const query = placeQuery(task);
+      return query !== null && !foundPlaces.current.has(query);
+    });
+
+  function selectPlace(selected: number) {
+    const choice = typedPlace ? foundPlaces.current.get(typedPlace) : undefined;
+    if (choice) choice.selected = selected;
+    setPlaces((prev) => ({ ...prev, selected }));
+  }
+
+  // Changes which draft is shown in full.
+  function focusDraft(index: number) {
+    setFocus(index);
+    setIsEditingResult(false);
+    setResultTurns([]);
+    setResultReply(null);
+  }
+
+  function removeDraft(index: number) {
+    setBatch((prev) => prev.filter((_, i) => i !== index));
+    focusDraft(Math.min(index < focus ? focus - 1 : focus, batch.length - 2));
+  }
 
   // Edits are made to what's shown; an untouched location keeps the user's
   // words underneath, so it isn't searched for all over again.
   function handleResultEdit(updated: ParsedTask) {
     const untouched = updated.location?.raw_text === shownResult?.location?.raw_text;
     setResult(untouched && result ? { ...updated, location: result.location } : updated);
+    setResultTurns([]);
+    setResultReply(null);
+  }
+
+  // A message sent while there's a result is about that result.
+  async function sendResultChange(text: string) {
+    if (!result || !shownResult) return;
+    // In the middle of a question, the answer is about the same one.
+    const target = resultTurns.length > 0 ? focus : draftFor(text, batch, focus);
+    if (target !== focus) focusDraft(target);
+    const draftTask = batch[target];
+    const shownDraft = target === focus ? shownResult : withPlace(draftTask, placeFor(draftTask));
+    const asked = resultReply ? addMessage(messages, { role: "assistant", content: resultReply }) : messages;
+    setMessages(addMessage(asked, { role: "user", content: text }));
+    setDraft("");
+    setError(null);
+    // "Yes" to a question is an answer; otherwise it settles the draft.
+    const settled = resultTurns.length > 0 ? null : draftReply(text);
+    setResultReply(null);
+    if (settled === "save") return handleSave();
+    if (settled === "discard") return handleStartOver();
+
+    const turns: ConversationTurn[] = [...resultTurns, { role: "user", content: text }];
+    const thisQuestion = ++questionId.current;
+    setIsSending(true);
+    try {
+      const { data, error: fnError } = await supabase.functions.invoke("edit-task", {
+        body: {
+          task: draftPayload(shownDraft),
+          messages: turns,
+          current_datetime: localIsoNow(),
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          is_draft: true,
+        },
+      });
+      if (fnError) throw fnError;
+      // Discarded or cleared while this was on its way.
+      if (thisQuestion !== questionId.current) return;
+      const response = data as EditTaskResponse;
+      if (response.type === "question") {
+        setResultTurns([...turns, { role: "assistant", content: response.question }]);
+        setResultReply(response.question);
+        return;
+      }
+      const updated = applyDraftPatch(draftTask, response.data);
+      setResultTurns([]);
+      if (updated) setBatch((prev) => prev.map((t, i) => (i === target ? updated : t)));
+      else setResultReply(UNCHANGED_NOTE);
+    } catch {
+      if (thisQuestion === questionId.current) setResultReply("I couldn't make that change. Please try again.");
+    } finally {
+      setIsSending(false);
+    }
   }
 
   // Shared by both a typed reply and a tapped suggestion - either way, the
@@ -228,6 +365,7 @@ export default function NewTaskScreen() {
         body: {
           messages: turns,
           open_from: openFrom,
+          multi: true,
           current_datetime: localIsoNow(),
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           ...(snapshot ? { context: snapshot.context } : {}),
@@ -269,7 +407,8 @@ export default function NewTaskScreen() {
           reply("Here's what I'll change:", { proposal: true });
         }
       } else {
-        setResult(response.data);
+        setFocus(0);
+        setBatch(response.type === "results" ? response.data : [response.data]);
       }
     } catch (err) {
       if (thisQuestion === questionId.current) setError(err instanceof Error ? err.message : "Failed to parse task.");
@@ -280,6 +419,10 @@ export default function NewTaskScreen() {
 
   function handleSend() {
     if (!draft.trim()) return;
+    if (result) {
+      sendResultChange(draft.trim());
+      return;
+    }
     const nextMessages = addMessage(messages, { role: "user", content: draft.trim() });
     setMessages(nextMessages);
     setDraft("");
@@ -321,7 +464,14 @@ export default function NewTaskScreen() {
   // time" and "leaving by" reminders. Returns the saved row (as it stands after
   // the reminders were set up, so it already has its leaving-by time), or null
   // if it couldn't be saved.
-  async function saveTask(task: ParsedTask, rawInput: string, place: PlaceMatch | null = null): Promise<TaskRow | null> {
+  // `quietly` leaves the "Saved" alert to the caller, telling it whether the
+  // leaving-by reminder had to be skipped.
+  async function saveTask(
+    task: ParsedTask,
+    rawInput: string,
+    place: PlaceMatch | null = null,
+    quietly?: (departureSkipped: boolean) => void
+  ): Promise<TaskRow | null> {
     if (!session) return null;
     setIsSaving(true);
     setError(null);
@@ -386,6 +536,10 @@ export default function NewTaskScreen() {
     setIsSaving(false);
     // A new task changes what the day's check-ins should say.
     refreshHabitReminders();
+    if (quietly) {
+      quietly(departureSkipped);
+      return saved;
+    }
     Alert.alert(
       "Saved",
       departureSkipped
@@ -406,14 +560,19 @@ export default function NewTaskScreen() {
   // Drops whatever is half done. The conversation itself stays.
   function clearDraft() {
     setPending(null);
-    setResult(null);
-    setPickedPlace(null);
+    setBatch([]);
+    setFocus(0);
+    setPickedPlaces([]);
+    foundPlaces.current.clear();
+    placeLookups.current.clear();
     setDraft("");
     setError(null);
     setSuggestions([]);
     setIsFindingPlaces(false);
     questionId.current += 1;
     setIsEditingResult(false);
+    setResultTurns([]);
+    setResultReply(null);
     setIsManual(false);
     setManualTask(createBlankTask());
   }
@@ -424,8 +583,10 @@ export default function NewTaskScreen() {
     setMessages((prev) => closeAbandoned(prev));
   }
 
-  function noteSaved(task: TaskRow) {
-    setMessages((prev) => addMessage(prev, { role: "assistant", content: savedNote(task), closes: true, taskIds: [task.id] }));
+  // `closes` is false while some of what was asked for is still unsaved.
+  function noteSaved(tasks: TaskRow[], closes = true) {
+    const content = tasks.map(savedNote).join("\n");
+    setMessages((prev) => addMessage(prev, { role: "assistant", content, closes, taskIds: tasks.map((t) => t.id) }));
   }
 
   function confirmClearChat() {
@@ -465,14 +626,46 @@ export default function NewTaskScreen() {
   }
 
   async function handleSave() {
-    if (!shownResult || isFindingPlace) return;
+    if (!shownResult || isFindingAny || isSaving) return;
     const last = messages[messages.length - 1];
     const firstMessage = (last && openRequest(new Date(last.at))) ?? shownResult.title;
+    if (batch.length > 1) return saveAll(firstMessage);
     const saved = await saveTask(shownResult, firstMessage, chosenPlace);
     if (saved) {
       clearDraft();
-      noteSaved(saved);
+      noteSaved([saved]);
       openSavedTask(saved);
+    }
+  }
+
+  // Saves every draft and stays in the chat. If one fails, it and the rest wait.
+  async function saveAll(rawInput: string) {
+    const saved: TaskRow[] = [];
+    let skipped = false;
+    for (const [i, task] of batch.entries()) {
+      const place = i === focus ? chosenPlace : placeFor(task);
+      const row = await saveTask(withPlace(task, place), rawInput, place, (missed) => {
+        skipped = skipped || missed;
+      });
+      if (!row) break;
+      saved.push(row);
+    }
+    if (saved.length === 0) return;
+    setSummaryToken((n) => n + 1);
+    const all = saved.length === batch.length;
+    if (all) clearDraft();
+    else {
+      setBatch(batch.slice(saved.length));
+      focusDraft(0);
+    }
+    noteSaved(saved, all);
+    if (all) {
+      Alert.alert(
+        "Saved",
+        skipped
+          ? `${saved.length} saved. Couldn't access your location, so "leaving by" reminders weren't all set up - enable location access and retry from each one's edit screen.`
+          : `${saved.length} saved.`
+      );
     }
   }
 
@@ -500,21 +693,24 @@ export default function NewTaskScreen() {
     if (!manualFrom && !pending) {
       // The form took over from whatever was being asked for in the chat.
       clearDraft();
-      noteSaved(saved);
+      noteSaved([saved]);
     } else {
       // Anything unfinished in the chat is about something else, so it stays,
       // and a note about this one would only interrupt it.
-      if (!pending && !result && openRequest(new Date()) === null) noteSaved(saved);
+      if (!pending && !result && openRequest(new Date()) === null) noteSaved([saved]);
     }
     closeManual();
     if (!manualFrom) openSavedTask(saved);
   }
 
   function handleStartOver() {
+    const content = batch.length > 1 ? "Okay, I dropped those." : "Okay, I dropped that one.";
     clearDraft();
-    setMessages((prev) => addMessage(prev, { role: "assistant", content: "Okay, I dropped that one.", closes: true }));
+    setMessages((prev) => addMessage(prev, { role: "assistant", content, closes: true }));
   }
 
+  // A place still being looked up would be saved, or changed, half known.
+  const canSend = Boolean(draft.trim()) && !isSending && !isSaving && !isFindingPlace;
   const showSuggestions = (suggestions.length > 0 || isFindingPlaces) && !isSending;
 
   // Earlier sittings are above the summary; this one carries on below it.
@@ -535,7 +731,30 @@ export default function NewTaskScreen() {
 
   function handleChatResize() {
     setIsScrollable(contentHeight.current > viewportHeight.current + 1);
-    settleScroll();
+    // While editing, only a group opening moves the form, to its top so the
+    // group fits. A choice inside one shouldn't move what was just tapped.
+    if (!isEditingResult || editorJustOpened.current) settleScroll();
+    else if (groupJustOpened.current) scrollToForm();
+    editorJustOpened.current = false;
+    groupJustOpened.current = false;
+  }
+
+  function scrollToForm() {
+    chatScroll.current?.scrollTo({ y: Math.max(0, resultY.current + focusedY.current + formY.current - 8), animated: true });
+  }
+
+  // The keyboard coming or going. The title is at the top of the form, and
+  // what else can be typed is at its end.
+  function handleViewportChange() {
+    setIsScrollable(contentHeight.current > viewportHeight.current + 1);
+    if (isEditingResult && titleFocused.current) scrollToForm();
+    else settleScroll();
+  }
+
+  function toggleEditor() {
+    editorJustOpened.current = !isEditingResult;
+    titleFocused.current = false;
+    setIsEditingResult(!isEditingResult);
   }
 
   // Goes to the top of the last chat, or most of a screen up when that chat is
@@ -548,12 +767,43 @@ export default function NewTaskScreen() {
   function bubble(message: ChatMessage) {
     return message.role === "user" ? (
       <View style={[styles.bubble, styles.bubbleUser]}>
-        <Text style={styles.bubbleTextUser}>{message.content}</Text>
+        <Text style={styles.bubbleTextUser} selectable>{message.content}</Text>
       </View>
     ) : (
       <AssistantBubble>
-        <Text style={styles.bubbleTextAssistant}>{message.content}</Text>
+        <Text style={styles.bubbleTextAssistant} selectable>{message.content}</Text>
       </AssistantBubble>
+    );
+  }
+
+  function pageArrow(icon: "chevron-back" | "chevron-forward", index: number, label: string) {
+    const isEnd = index < 0 || index >= batch.length;
+    return (
+      <Pressable
+        onPress={() => focusDraft(index)}
+        disabled={isEnd}
+        style={[styles.cardActionButton, isEnd && styles.pagerArrowOff]}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ disabled: isEnd }}
+      >
+        <Ionicons name={icon} size={18} color={colors.accent} />
+      </Pressable>
+    );
+  }
+
+  function removeButton(index: number) {
+    return (
+      <Pressable
+        onPress={() => removeDraft(index)}
+        style={styles.cardActionButton}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityLabel={`Remove ${batch[index].title}`}
+      >
+        <Ionicons name="trash-outline" size={16} color={colors.textSecondary} />
+      </Pressable>
     );
   }
 
@@ -629,7 +879,7 @@ export default function NewTaskScreen() {
         }}
         onLayout={(event) => {
           viewportHeight.current = event.nativeEvent.layout.height;
-          handleChatResize();
+          handleViewportChange();
         }}
         onScroll={(event) => {
           scrollY.current = event.nativeEvent.contentOffset.y;
@@ -711,79 +961,117 @@ export default function NewTaskScreen() {
           />
         )}
 
-        {result && (
-          <View style={styles.resultSection}>
-            <View style={styles.introRow}>
-              <View style={[styles.bubble, styles.bubbleAssistant, styles.resultBubble]}>
-                <Text style={styles.bubbleTextAssistant}>{result.confirmation_note ?? CONFIRMATION_MESSAGE}</Text>
-                {!isEditingResult && (
-                  <View style={styles.cardWrap}>
-                    <TaskCard task={shownResult!} />
-                  </View>
-                )}
-                {!isEditingResult && shownResult?.location && shownResult.remind_on_arrival && !isFindingPlace && (
-                  <ArrivalReminder
-                    isOn
-                    onChange={(remind_on_arrival) => handleResultEdit({ ...shownResult, remind_on_arrival })}
-                    text={shownResult.location.raw_text}
-                    placeType={shownResult.location.place_type}
-                    onChoosePlace={() => setIsEditingResult(true)}
-                  />
-                )}
-                {!isEditingResult && typedPlace && (
-                  <PlaceMatchPicker
-                    typed={typedPlace}
-                    finding={isFindingPlace}
-                    matches={places.matches}
-                    selected={places.selected}
-                    onSelect={(selected) => setPlaces((prev) => ({ ...prev, selected }))}
-                  />
-                )}
-              </View>
-              <View style={styles.cardActionsColumn}>
-                <Pressable
-                  onPress={() => setIsEditingResult((prev) => !prev)}
-                  style={styles.cardActionButton}
-                  hitSlop={6}
-                  accessibilityRole="button"
-                  accessibilityLabel={isEditingResult ? "Close editing" : "Edit details"}
-                >
-                  <Ionicons
-                    name={isEditingResult ? "close-outline" : "pencil-outline"}
-                    size={16}
-                    color={colors.textSecondary}
-                  />
-                </Pressable>
-              </View>
-            </View>
+        {/* Away while it's being changed, so the old version isn't taken for the new one. */}
+        {result && !isSending && (
+          <View
+            style={styles.resultSection}
+            onLayout={(event) => {
+              resultY.current = event.nativeEvent.layout.y;
+            }}
+          >
+            {batch.length > 1 && (
+              <AssistantBubble>
+                <Text style={styles.bubbleTextAssistant}>{batchIntro(batch.length)}</Text>
+              </AssistantBubble>
+            )}
 
-            {isEditingResult && (
-              <View style={styles.editorWrap}>
-                <PendingTaskFields task={shownResult!} onChange={handleResultEdit} onPlacePicked={setPickedPlace} />
+            {batch.length > 1 && (
+              <View style={styles.pager}>
+                {pageArrow("chevron-back", focus - 1, "Previous")}
+                <Text style={styles.pagerText} accessibilityLiveRegion="polite">
+                  {focus + 1} of {batch.length}
+                </Text>
+                {pageArrow("chevron-forward", focus + 1, "Next")}
               </View>
             )}
+
+            {/* Keyed by position, so each card starts fresh. */}
+            <View
+              key={focus}
+              onLayout={(event) => {
+                focusedY.current = event.nativeEvent.layout.y;
+              }}
+            >
+              <View style={styles.introRow}>
+                <View style={[styles.bubble, styles.bubbleAssistant, styles.resultBubble]}>
+                  {/* With several, the line above introduces them. */}
+                  {(batch.length === 1 || resultReply || result.confirmation_note) && (
+                    <Text style={styles.bubbleTextAssistant}>
+                      {resultReply ?? result.confirmation_note ?? CONFIRMATION_MESSAGE}
+                    </Text>
+                  )}
+                  {!isEditingResult && (
+                    <View style={styles.cardWrap}>
+                      <TaskCard task={shownResult!} />
+                    </View>
+                  )}
+                  {!isEditingResult && shownResult?.location && shownResult.remind_on_arrival && !isFindingPlace && (
+                    <ArrivalReminder
+                      isOn
+                      onChange={(remind_on_arrival) => handleResultEdit({ ...shownResult, remind_on_arrival })}
+                      text={shownResult.location.raw_text}
+                      placeType={shownResult.location.place_type}
+                      onChoosePlace={toggleEditor}
+                    />
+                  )}
+                  {!isEditingResult && typedPlace && (
+                    <PlaceMatchPicker
+                      typed={typedPlace}
+                      finding={isFindingPlace}
+                      matches={places.matches}
+                      selected={places.selected}
+                      onSelect={selectPlace}
+                    />
+                  )}
+                </View>
+                <View style={styles.cardActionsColumn}>
+                  <Pressable
+                    onPress={toggleEditor}
+                    style={styles.cardActionButton}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    accessibilityLabel={isEditingResult ? "Close editing" : "Edit details"}
+                  >
+                    <Ionicons
+                      name={isEditingResult ? "close-outline" : "pencil-outline"}
+                      size={16}
+                      color={colors.textSecondary}
+                    />
+                  </Pressable>
+                  {batch.length > 1 && removeButton(focus)}
+                </View>
+              </View>
+
+              {isEditingResult && (
+                <View
+                  style={styles.editorWrap}
+                  onLayout={(event) => {
+                    formY.current = event.nativeEvent.layout.y;
+                  }}
+                >
+                  <PendingTaskFields
+                    task={shownResult!}
+                    onChange={handleResultEdit}
+                    key={focus}
+                    onPlacePicked={(text) => setPickedPlaces((prev) => [...prev, text])}
+                    onOpenGroup={() => {
+                      groupJustOpened.current = true;
+                    }}
+                    onTitleFocusChange={(isFocused) => {
+                      titleFocused.current = isFocused;
+                    }}
+                  />
+                </View>
+              )}
+            </View>
           </View>
         )}
 
         {error && <Text style={styles.error}>{error}</Text>}
       </ScrollView>
 
-      {result ? (
+      {result && (
         <View style={styles.actionsBar}>
-          <Pressable
-            onPress={handleSave}
-            disabled={isSaving || isFindingPlace}
-            style={[styles.saveButton, (isSaving || isFindingPlace) && styles.buttonDisabled]}
-            accessibilityRole="button"
-          >
-            {isSaving ? (
-              <ActivityIndicator color={colors.onSurfaceInverse} size="small" />
-            ) : (
-              <Text style={styles.manualSaveButtonText}>
-                {isFindingPlace ? "Finding the place…" : `Save ${result.type}`}
-              </Text>
-            )}
-          </Pressable>
           <Pressable
             onPress={handleStartOver}
             disabled={isSaving}
@@ -791,10 +1079,26 @@ export default function NewTaskScreen() {
             hitSlop={4}
             accessibilityRole="button"
           >
-            <Text style={styles.secondaryButtonText}>Discard</Text>
+            <Text style={styles.secondaryButtonText}>{batch.length > 1 ? "Discard all" : "Discard"}</Text>
+          </Pressable>
+          <Pressable
+            onPress={handleSave}
+            disabled={isSaving || isFindingAny || isSending}
+            style={[styles.saveButton, (isSaving || isFindingAny || isSending) && styles.buttonDisabled]}
+            accessibilityRole="button"
+          >
+            {isSaving ? (
+              <ActivityIndicator color={colors.onSurfaceInverse} size="small" />
+            ) : (
+              <Text style={styles.manualSaveButtonText}>
+                {isFindingAny ? "Finding the place…" : batch.length > 1 ? `Save all ${batch.length}` : `Save ${result.type}`}
+              </Text>
+            )}
           </Pressable>
         </View>
-      ) : (
+      )}
+      {/* The form has its own fields to type in. */}
+      {!(result && isEditingResult) && (
         <View>
           {showSuggestions && (
             <View style={styles.suggestionsBar}>
@@ -822,22 +1126,24 @@ export default function NewTaskScreen() {
               )}
             </View>
           )}
-          {/* Always here, so there's a way out of the chat at any point. */}
-          <View style={[styles.manualBar, showSuggestions && styles.manualBarUnderSuggestions]}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityHint="Opens a form for adding a task or event without the chat"
-              onPress={openManualFromChat}
-              style={({ pressed }) => [styles.manualEntry, pressed && styles.buttonDisabled]}
-            >
-              <Ionicons name="create-outline" size={16} color={colors.accent} />
-              <Text style={styles.manualEntryText}>Create a task manually</Text>
-            </Pressable>
-          </View>
+          {/* Always here, so there's a way out of the chat at any point. A result has its pencil instead. */}
+          {!result && (
+            <View style={[styles.manualBar, showSuggestions && styles.manualBarUnderSuggestions]}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityHint="Opens a form for adding a task or event without the chat"
+                onPress={openManualFromChat}
+                style={({ pressed }) => [styles.manualEntry, pressed && styles.buttonDisabled]}
+              >
+                <Ionicons name="create-outline" size={16} color={colors.accent} />
+                <Text style={styles.manualEntryText}>Create a task manually</Text>
+              </Pressable>
+            </View>
+          )}
           <View style={styles.inputBar}>
             <TextInput
               style={styles.replyInput}
-              placeholder={suggestions.length > 0 ? "Or type your own..." : current.length === 0 ? "e.g. Dentist Friday at 3" : "Reply..."}
+              placeholder={result ? (resultTurns.length > 0 ? "Reply..." : batch.length > 1 ? `Change ${result.title}…` : "e.g. Make it 6pm") : suggestions.length > 0 ? "Or type your own..." : current.length === 0 ? "e.g. Dentist Friday at 3" : "Reply..."}
               placeholderTextColor={colors.textMuted}
               value={draft}
               onChangeText={setDraft}
@@ -845,8 +1151,8 @@ export default function NewTaskScreen() {
             />
             <Pressable
               onPress={handleSend}
-              disabled={isSending || !draft.trim()}
-              style={[styles.sendButton, (isSending || !draft.trim()) && styles.buttonDisabled]}
+              disabled={!canSend}
+              style={[styles.sendButton, !canSend && styles.buttonDisabled]}
               accessibilityRole="button"
               accessibilityLabel="Send"
             >
@@ -926,6 +1232,20 @@ const styles = StyleSheet.create({
   },
   resultSection: {
     marginBottom: 10,
+  },
+  pager: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    marginBottom: 10,
+  },
+  pagerText: {
+    fontSize: type.body,
+    color: colors.textSecondary,
+    fontVariant: ["tabular-nums"],
+  },
+  pagerArrowOff: {
+    opacity: 0.35,
   },
   introRow: {
     flexDirection: "row",
@@ -1111,6 +1431,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   saveButton: {
+    flex: 1,
     minHeight: 48,
     backgroundColor: colors.accent,
     borderRadius: radius.pill,
@@ -1118,15 +1439,16 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   actionsBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 20,
     paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 6,
+    paddingVertical: 12,
     borderTopWidth: 1,
     borderTopColor: colors.border,
     backgroundColor: colors.surface,
   },
   secondaryButton: {
-    alignSelf: "center",
     paddingVertical: 10,
     paddingHorizontal: 4,
   },

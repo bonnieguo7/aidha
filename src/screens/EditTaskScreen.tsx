@@ -16,6 +16,7 @@ import {
 import { rearmArrival, setUpArrival, syncArrivals } from "../lib/arrivals";
 import { saveCalendarCopy } from "../lib/calendarCopy";
 import { confirmDelete } from "../lib/confirmDelete";
+import { askToRemove, hiddenEntry, hideEvent } from "../lib/hiddenEvents";
 import { openExternalEvent } from "../lib/deviceCalendar";
 import { DURATION_PRESETS, formatDuration } from "../lib/duration";
 import { wantsLeavingBy } from "../lib/leavingBy";
@@ -25,19 +26,19 @@ import { effectivePriority, PRIORITY_LABELS } from "../lib/priority";
 import { isoToLocalNaive, localIsoNow, localNaiveToUtcIso } from "../lib/localDatetime";
 import { getCurrentUserLocation } from "../lib/locationPermission";
 import { openInMaps } from "../lib/maps";
-import { parseDayOfMonth, parseWeekdays } from "../lib/recurrence";
-import { describeRecurrence, WEEK_ORDER, weeklyDays, weeklyDetail } from "../lib/recurrenceLabel";
+import { describeRecurrence, detailForFrequency, toggleWeekday, weeklyDays } from "../lib/recurrenceLabel";
 import { cancelNotification } from "../lib/notifications";
 import { refreshLeavingNotification, updateDepartureForTask } from "../lib/scheduleDeparture";
 import { supabase } from "../lib/supabase";
 import { syncDueNotification } from "../lib/syncDueNotification";
 import { colors, radius, type } from "../lib/theme";
 import ArrivalReminder from "../components/ArrivalReminder";
-import DatePickerField from "../components/DatePickerField";
-import { DurationPicker, EditorActions, SegmentedControl } from "../components/FieldEditorUI";
+import DateTimeField from "../components/DateTimeField";
+import { DurationPicker, EditorActions, SegmentedControl, WeekdayPicker } from "../components/FieldEditorUI";
 import LocationSearch from "../components/LocationSearch";
+import NotesPage from "../components/NotesPage";
 import SwipePages from "../components/SwipePages";
-import TimePickerField from "../components/TimePickerField";
+import { tidyNotes } from "../lib/notes";
 import type { TasksStackParamList } from "../navigation/types";
 import type {
   ConversationTurn,
@@ -56,7 +57,6 @@ const NO_RECURRENCE = "none" as const;
 // What a new date & time starts on.
 const DEFAULT_TIME = "09:00";
 const PRESET_MINUTES: readonly number[] = DURATION_PRESETS;
-const WEEKDAY_LABELS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 function pad(n: number): string {
   return n.toString().padStart(2, "0");
@@ -311,19 +311,41 @@ function EditTaskScreenContent({ route, navigation }: Props) {
     if (savedTimer.current) clearTimeout(savedTimer.current);
   }, []);
 
+  // Something that came from a calendar is only ever removed from Aidha.
   async function handleDelete() {
-    const confirmed = await confirmDelete(
-      taskData.external_event_id
-        ? `Delete Aidha's copy of "${taskData.title}"? The event stays in your calendar.`
-        : `Delete "${taskData.title}"? This can't be undone.`
-    );
-    if (!confirmed) return;
+    const eventKey = taskData.external_event_id;
+    const choice = eventKey
+      ? await askToRemove(taskData.title, Boolean(fromCalendar?.recurring))
+      : (await confirmDelete(`Delete "${taskData.title}"? This can't be undone.`))
+        ? "one"
+        : null;
+    if (!choice) return;
 
     setError(null);
     setIsDeleting(true);
     await cancelNotification(taskData.leaving_notification_id);
     await cancelNotification(taskData.datetime_notification_id);
-    const { error: deleteError } = await supabase.from("tasks").delete().eq("id", taskData.id);
+    let deleteError: { message: string } | null = null;
+    if (eventKey) {
+      // Without this the calendar's event would show again once the copy is gone.
+      const message = await hideEvent(
+        fromCalendar
+          ? hiddenEntry(fromCalendar, choice)
+          : {
+              event_key: eventKey,
+              whole_series: false,
+              title: taskData.title,
+              starts_at: taskData.datetime ?? taskData.created_at,
+            }
+      );
+      if (message) deleteError = { message };
+    }
+    if (!deleteError) {
+      // A calendar event that was only looked at has no copy to delete - unless
+      // a first edit is still on its way to making one.
+      const row = copy.current ? await copy.current.catch(() => null) : isDraft ? null : taskData;
+      if (row) ({ error: deleteError } = await supabase.from("tasks").delete().eq("id", row.id));
+    }
     setIsDeleting(false);
 
     if (deleteError) {
@@ -344,21 +366,19 @@ function EditTaskScreenContent({ route, navigation }: Props) {
           {saveStatus !== "idle" && (
             <Text style={styles.saveStatus}>{saveStatus === "saving" ? "Saving…" : "Saved"}</Text>
           )}
-          {!isDraft && (
-            <Pressable
-              onPress={handleDelete}
-              disabled={isDeleting}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Delete"
-            >
-              {isDeleting ? (
-                <ActivityIndicator size="small" color={colors.danger} />
-              ) : (
-                <Ionicons name="trash-outline" size={20} color={colors.danger} />
-              )}
-            </Pressable>
-          )}
+          <Pressable
+            onPress={handleDelete}
+            disabled={isDeleting}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={taskData.external_event_id ? "Remove from Aidha" : "Delete"}
+          >
+            {isDeleting ? (
+              <ActivityIndicator size="small" color={colors.danger} />
+            ) : (
+              <Ionicons name="trash-outline" size={20} color={colors.danger} />
+            )}
+          </Pressable>
         </View>
       ),
       // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -748,8 +768,8 @@ function EditTaskScreenContent({ route, navigation }: Props) {
     });
   }
 
-  function commitNotes() {
-    const next = notesDraft.trim() || null;
+  function commitNotes(value = notesDraft) {
+    const next = tidyNotes(value) || null;
     if (next !== taskData.notes) saveField("notes", { notes: next });
   }
 
@@ -781,23 +801,13 @@ function EditTaskScreenContent({ route, navigation }: Props) {
   function chooseRepeat(choice: RecurringFrequency | typeof NO_RECURRENCE) {
     const frequency = choice === NO_RECURRENCE ? null : choice;
     if (frequency === taskData.recurring_frequency) return;
-    // Keep the existing day(s) when they still mean something for the new
-    // frequency; otherwise the date itself decides.
-    const detail =
-      frequency === "weekly" && parseWeekdays(taskData.recurring_detail).size > 0
-        ? taskData.recurring_detail
-        : frequency === "monthly" && parseDayOfMonth(taskData.recurring_detail)
-          ? taskData.recurring_detail
-          : null;
+    const detail = detailForFrequency(frequency, taskData.recurring_detail);
     saveField("recurrence", { recurring_frequency: frequency, recurring_detail: detail });
   }
 
-  function toggleWeekday(day: number) {
-    const current = weeklyDays(taskData.recurring_detail, taskData.datetime ? new Date(taskData.datetime) : null);
-    const next = current.includes(day) ? current.filter((d) => d !== day) : [...current, day];
-    // A weekly repeat needs at least one day.
-    if (next.length === 0) return;
-    saveField("recurrence", { recurring_detail: weeklyDetail(next) });
+  function chooseWeekday(day: number) {
+    const detail = toggleWeekday(taskData.recurring_detail, taskData.datetime ? new Date(taskData.datetime) : null, day);
+    if (detail) saveField("recurrence", { recurring_detail: detail });
   }
 
   // --- Date & time ----------------------------------------------------------
@@ -901,8 +911,14 @@ function EditTaskScreenContent({ route, navigation }: Props) {
                       expanded={!!expanded.when}
                       onToggle={() => toggleField("when")}
                     >
-                      <DatePickerField value={dateDraft} onChange={setDateDraft} />
-                      <TimePickerField value={timeDraft} onChange={setTimeDraft} />
+                      <DateTimeField
+                        date={dateDraft}
+                        time={timeDraft}
+                        onChange={(date, time) => {
+                          setDateDraft(date);
+                          setTimeDraft(time);
+                        }}
+                      />
                       <View style={styles.editorFooter}>
                         <EditorActions onSave={handleSaveWhen} onCancel={() => closeField("when")} saving={busy("date")} />
                         {hasDate && (
@@ -994,26 +1010,11 @@ function EditTaskScreenContent({ route, navigation }: Props) {
                         }}
                       />
                       {taskData.recurring_frequency === "weekly" && (
-                        <View style={styles.weekdays}>
-                          {WEEK_ORDER.map((day) => {
-                            const selected = weeklyDays(taskData.recurring_detail, anchor).includes(day);
-                            return (
-                              <Pressable
-                                key={day}
-                                onPress={() => toggleWeekday(day)}
-                                disabled={busy("recurrence")}
-                                style={[styles.weekday, selected && styles.weekdaySelected]}
-                                accessibilityRole="checkbox"
-                                accessibilityState={{ checked: selected }}
-                                accessibilityLabel={WEEKDAY_LABELS[day]}
-                              >
-                                <Text style={[styles.weekdayText, selected && styles.weekdayTextSelected]}>
-                                  {WEEKDAY_LABELS[day].charAt(0)}
-                                </Text>
-                              </Pressable>
-                            );
-                          })}
-                        </View>
+                        <WeekdayPicker
+                          selected={weeklyDays(taskData.recurring_detail, anchor)}
+                          onToggle={chooseWeekday}
+                          disabled={busy("recurrence")}
+                        />
                       )}
                     </FieldRow>
                   </View>
@@ -1184,28 +1185,14 @@ function EditTaskScreenContent({ route, navigation }: Props) {
             label: "Notes",
             marked: Boolean(taskData.notes),
             content: (
-              <View style={styles.notesPage}>
-                <TextInput
-                  style={styles.notesInput}
-                  value={notesDraft}
-                  onChangeText={setNotesDraft}
-                  onFocus={() => setFocusedField("notes")}
-                  onBlur={() => {
-                    setFocusedField(null);
-                    commitNotes();
-                  }}
-                  placeholder="Things to bring, a door code, anything to remember"
-                  placeholderTextColor={colors.textMuted}
-                  multiline
-                  textAlignVertical="top"
-                  accessibilityLabel="Notes"
-                />
-                {focusedField === "notes" && (
-                  <Pressable onPress={() => Keyboard.dismiss()} style={styles.notesDone} accessibilityRole="button">
-                    <Text style={styles.notesDoneText}>Done</Text>
-                  </Pressable>
-                )}
-              </View>
+              <NotesPage
+                value={notesDraft}
+                onChange={setNotesDraft}
+                onFocus={() => setFocusedField("notes")}
+                onBlur={() => setFocusedField(null)}
+                onCommit={commitNotes}
+                about={{ title: taskData.title, startsAt: taskData.datetime }}
+              />
             ),
           },
         ]}
@@ -1261,23 +1248,6 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: 16,
     paddingTop: 14,
-  },
-  notesPage: {
-    flex: 1,
-    padding: 16,
-  },
-  notesDone: {
-    alignSelf: "flex-end",
-    backgroundColor: colors.accent,
-    borderRadius: radius.pill,
-    paddingHorizontal: 22,
-    paddingVertical: 8,
-    marginTop: 10,
-  },
-  notesDoneText: {
-    color: colors.onSurfaceInverse,
-    fontSize: type.body,
-    fontWeight: "600",
   },
   titleInput: {
     fontSize: type.heading,
@@ -1367,33 +1337,6 @@ const styles = StyleSheet.create({
   subEditor: {
     marginTop: 12,
   },
-  weekdays: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 12,
-  },
-  weekday: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  weekdaySelected: {
-    backgroundColor: colors.accent,
-    borderColor: colors.accent,
-  },
-  weekdayText: {
-    fontSize: type.body,
-    fontWeight: "600",
-    color: colors.textPrimary,
-  },
-  weekdayTextSelected: {
-    color: colors.onSurfaceInverse,
-  },
   locationRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -1428,20 +1371,6 @@ const styles = StyleSheet.create({
     color: colors.accent,
     fontSize: type.caption,
     fontWeight: "600",
-  },
-  // The whole page is the writing area.
-  notesInput: {
-    flex: 1,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.medium,
-    paddingHorizontal: 14,
-    paddingTop: 12,
-    paddingBottom: 12,
-    fontSize: type.large,
-    lineHeight: 23,
-    color: colors.textPrimary,
   },
   error: {
     color: colors.danger,

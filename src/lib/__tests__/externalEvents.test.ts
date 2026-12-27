@@ -1,4 +1,4 @@
-import { coveredDays, eventsOnDay, isEventOver, timeLabel, toExternalEvent, withoutDuplicates, type ExternalEvent } from "../externalEvents";
+import { coveredDays, eventsOnDay, isEventOver, timeLabel, toExternalEvent, rangeLabels, tripDay, tripLabel, withoutDuplicates, type ExternalEvent } from "../externalEvents";
 import type { TaskRow } from "../../types/task";
 
 const at = (s: string) => new Date(s);
@@ -82,5 +82,41 @@ describe("timeLabel", () => {
     expect(timeLabel(event("b", "2026-12-02T22:00:00", "2026-12-03T06:00:00"), day)).toMatch(/^Until 6:00/);
     expect(timeLabel(event("c", "2026-12-03T22:00:00", "2026-12-04T01:00:00"), day)).toMatch(/^From 10:00/);
     expect(timeLabel(event("d", "2026-12-03T12:00:00", "2026-12-03T13:00:00"), day)).toMatch(/12:00.*-.*1:00/);
+  });
+});
+
+describe("tripDay / tripLabel", () => {
+  const trip = event("NYC trip", "2026-12-04T15:00:00", "2026-12-06T20:00:00");
+  const day = (n: number) => new Date(2026, 11, n);
+
+  it("says which day of the trip it is, with the time at either end", () => {
+    expect(tripDay(trip, day(5))).toBe("Day 2 of 3");
+    expect(tripLabel(trip, day(4))).toMatch(/^Day 1 of 3 · from 3:00/);
+    expect(tripLabel(trip, day(5))).toBe("Day 2 of 3");
+    expect(tripLabel(trip, day(6))).toMatch(/^Day 3 of 3 · until 8:00/);
+  });
+
+  it("counts whole all-day events without an extra day", () => {
+    const offsite = event("Offsite", "2026-12-04T00:00:00", "2026-12-06T00:00:00", { allDay: true });
+    expect(tripDay(offsite, day(5))).toBe("Day 2 of 2");
+  });
+
+  it("leaves a single day, or a night that crosses midnight, alone", () => {
+    expect(tripDay(event("Flight", "2026-12-04T22:00:00", "2026-12-05T06:00:00"), day(5))).toBeNull();
+    expect(tripDay(event("Holiday", "2026-12-04T00:00:00", "2026-12-05T00:00:00", { allDay: true }), day(4))).toBeNull();
+  });
+});
+
+describe("rangeLabels", () => {
+  it("gives the times of a timed event", () => {
+    const labels = rangeLabels(event("Trip", "2026-12-04T15:00:00", "2026-12-06T20:00:00"));
+    expect(labels.from).toMatch(/4.*3:00/);
+    expect(labels.to).toMatch(/6.*8:00/);
+  });
+
+  it("ends an all-day event on its last day, without a time", () => {
+    const labels = rangeLabels(event("Offsite", "2026-12-04T00:00:00", "2026-12-06T00:00:00", { allDay: true }));
+    expect(labels.to).toMatch(/5/);
+    expect(labels.to).not.toMatch(/:/);
   });
 });

@@ -2,8 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import DatePickerField from "./DatePickerField";
-import TimePickerField from "./TimePickerField";
+import DateTimeField from "./DateTimeField";
 import { isoToLocalNaive, localNaiveToUtcIso } from "../lib/localDatetime";
 import { formatUntil, snoozeChoices } from "../lib/snoozeTask";
 import { colors, radius, type } from "../lib/theme";
@@ -90,8 +89,15 @@ export default function SnoozeSheet({
               </>
             ) : (
               <View style={styles.pickers}>
-                <DatePickerField value={date} onChange={setDate} />
-                <TimePickerField value={time} onChange={setTime} />
+                <DateTimeField
+                  date={date}
+                  time={time}
+                  minimumDate={new Date()}
+                  onChange={(nextDate, nextTime) => {
+                    setDate(nextDate);
+                    setTime(nextTime);
+                  }}
+                />
                 {task.recurring_frequency && (
                   <Text style={styles.note}>This task repeats. Changing its time or day can change future repeats too.</Text>
                 )}

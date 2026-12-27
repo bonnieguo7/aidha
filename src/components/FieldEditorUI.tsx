@@ -1,12 +1,11 @@
-import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { DURATION_PRESETS, formatDuration, parseDurationInput } from "../lib/duration";
+import { WEEK_ORDER } from "../lib/recurrenceLabel";
 import { colors, radius, type } from "../lib/theme";
 
-// Shared field-row/segmented-control UI, originally built for EditTaskScreen's
-// per-field editors and extracted here so the pre-save task editor (NewTaskScreen)
-// can reuse the same look without duplicating it.
+// The controls for choosing a task's or habit's details, shared by the forms for
+// new ones and the pages of saved ones.
 
 export function SegmentedControl<T extends string>({
   options,
@@ -52,6 +51,42 @@ export function SegmentedControl<T extends string>({
   );
 }
 
+const WEEKDAY_LABELS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+// Which days a weekly repeat falls on (0 is Sunday).
+export function WeekdayPicker({
+  selected,
+  onToggle,
+  disabled = false,
+}: {
+  selected: number[];
+  onToggle: (day: number) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <View style={fieldEditorStyles.weekdays}>
+      {WEEK_ORDER.map((day) => {
+        const isSelected = selected.includes(day);
+        return (
+          <Pressable
+            key={day}
+            onPress={() => onToggle(day)}
+            disabled={disabled}
+            style={[fieldEditorStyles.weekday, isSelected && fieldEditorStyles.weekdaySelected]}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: isSelected }}
+            accessibilityLabel={WEEKDAY_LABELS[day]}
+          >
+            <Text style={[fieldEditorStyles.weekdayText, isSelected && fieldEditorStyles.weekdayTextSelected]}>
+              {WEEKDAY_LABELS[day].charAt(0)}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 const PRESET_MINUTES: readonly number[] = DURATION_PRESETS;
 
 // One-tap lengths plus a free-typed number of minutes for anything else. Calls
@@ -60,9 +95,11 @@ const PRESET_MINUTES: readonly number[] = DURATION_PRESETS;
 export function DurationPicker({
   value,
   onChange,
+  compact = false,
 }: {
   value: number | null;
   onChange: (minutes: number | null) => void;
+  compact?: boolean;
 }) {
   const isPreset = value !== null && PRESET_MINUTES.includes(value);
   const [customText, setCustomText] = useState(value !== null && !isPreset ? String(value) : "");
@@ -78,6 +115,7 @@ export function DurationPicker({
   return (
     <View>
       <SegmentedControl
+        compact={compact}
         options={options}
         value={selected}
         onChange={(choice) => {
@@ -86,7 +124,7 @@ export function DurationPicker({
         }}
       />
       <TextInput
-        style={[fieldEditorStyles.inlineInput, fieldEditorStyles.recurrenceDetailInput]}
+        style={[fieldEditorStyles.inlineInput, fieldEditorStyles.durationInput, compact && fieldEditorStyles.durationInputCompact]}
         value={customText}
         onChangeText={(text) => {
           setCustomText(text);
@@ -137,111 +175,7 @@ export function EditorActions({
   );
 }
 
-export function FieldRow({
-  icon,
-  iconBackground,
-  iconColor = colors.textSecondary,
-  label,
-  value,
-  valueColor,
-  expanded,
-  onToggle,
-  bordered = true,
-  readOnly = false,
-  children,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  iconBackground?: string;
-  iconColor?: string;
-  label: string;
-  value: string;
-  valueColor?: string;
-  expanded: boolean;
-  onToggle: () => void;
-  bordered?: boolean;
-  readOnly?: boolean;
-  children?: React.ReactNode;
-}) {
-  return (
-    <View style={[fieldEditorStyles.fieldRow, bordered && fieldEditorStyles.fieldRowBorder]}>
-      <Pressable
-        style={fieldEditorStyles.fieldRowHeader}
-        onPress={onToggle}
-        disabled={readOnly}
-        accessibilityRole={readOnly ? undefined : "button"}
-        accessibilityState={children && !readOnly ? { expanded } : undefined}
-      >
-        <View style={[fieldEditorStyles.fieldIcon, iconBackground ? { backgroundColor: iconBackground } : null]}>
-          <Ionicons name={icon} size={16} color={iconColor} />
-        </View>
-        <View style={fieldEditorStyles.fieldRowText}>
-          <Text style={fieldEditorStyles.fieldRowLabel}>{label}</Text>
-          <Text style={[fieldEditorStyles.fieldRowValue, valueColor ? { color: valueColor } : null]} numberOfLines={1}>
-            {value}
-          </Text>
-        </View>
-        {!readOnly && (
-          <Ionicons
-            name={!children ? "chevron-forward" : expanded ? "chevron-up" : "chevron-down"}
-            size={18}
-            color={colors.textMuted}
-          />
-        )}
-      </Pressable>
-      {expanded && <View style={fieldEditorStyles.fieldEditor}>{children}</View>}
-    </View>
-  );
-}
-
 export const fieldEditorStyles = StyleSheet.create({
-  detailsCard: {
-    backgroundColor: colors.surfaceAlt,
-    borderRadius: radius.medium,
-    overflow: "hidden",
-  },
-  fieldRow: {
-    paddingHorizontal: 12,
-  },
-  fieldRowBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  fieldRowHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 12,
-    gap: 12,
-  },
-  fieldIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: radius.small,
-    backgroundColor: colors.surfaceAlt,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  fieldRowText: {
-    flex: 1,
-  },
-  fieldRowLabel: {
-    fontSize: type.caption,
-    color: colors.textSecondary,
-  },
-  fieldRowValue: {
-    fontSize: type.large,
-    color: colors.textPrimary,
-    fontWeight: "500",
-    marginTop: 1,
-  },
-  fieldEditor: {
-    paddingBottom: 14,
-  },
-  inlineEditorRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    marginTop: 8,
-  },
   inlineInput: {
     flex: 1,
     backgroundColor: colors.surface,
@@ -253,13 +187,11 @@ export const fieldEditorStyles = StyleSheet.create({
     fontSize: type.body,
     color: colors.textPrimary,
   },
-  recurrenceDetailInput: {
+  durationInput: {
     marginTop: 10,
   },
-  notesInput: {
-    flex: 0,
-    minHeight: 100,
-    marginTop: 8,
+  durationInputCompact: {
+    borderColor: colors.border,
   },
   segmentedControl: {
     flexDirection: "row",
@@ -294,6 +226,33 @@ export const fieldEditorStyles = StyleSheet.create({
     fontWeight: "500",
   },
   segmentTextSelected: {
+    color: colors.onSurfaceInverse,
+  },
+  weekdays: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 12,
+  },
+  weekday: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  weekdaySelected: {
+    backgroundColor: colors.accent,
+    borderColor: colors.accent,
+  },
+  weekdayText: {
+    fontSize: type.body,
+    fontWeight: "600",
+    color: colors.textPrimary,
+  },
+  weekdayTextSelected: {
     color: colors.onSurfaceInverse,
   },
   editorActionsRow: {

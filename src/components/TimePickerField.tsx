@@ -1,5 +1,6 @@
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
-import { Platform, Pressable, StyleSheet, Text } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import PickerCard from "./PickerCard";
 import { colors, radius, type } from "../lib/theme";
 
 function pad(n: number): string {
@@ -53,20 +54,39 @@ export default function TimePickerField({
     );
   }
 
+  // A row with the time to tap, like the one under the calendar.
   return (
-    <DateTimePicker
-      value={dateValue}
-      mode="time"
-      display="spinner"
-      themeVariant="light"
-      onChange={(_event, selected) => {
-        if (selected) onChange(dateToTimeString(selected));
-      }}
-    />
+    <PickerCard>
+      <View style={timePickerFieldStyles.row}>
+        <Text style={timePickerFieldStyles.label}>Time</Text>
+        <DateTimePicker
+          value={dateValue}
+          mode="time"
+          display="compact"
+          themeVariant="light"
+          accentColor={colors.accent}
+          onChange={(_event, selected) => {
+            if (selected) onChange(dateToTimeString(selected));
+          }}
+        />
+      </View>
+    </PickerCard>
   );
 }
 
 const timePickerFieldStyles = StyleSheet.create({
+  row: {
+    flexDirection: "row",
+    alignSelf: "stretch",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 6,
+  },
+  label: {
+    fontSize: type.body,
+    fontWeight: "600",
+    color: colors.textPrimary,
+  },
   androidTrigger: {
     backgroundColor: colors.surface,
     borderWidth: 1,

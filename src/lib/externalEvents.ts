@@ -1,4 +1,11 @@
-import { SAME_TIME_WINDOW_MINUTES, similarTitles, type CalendarEvent } from "../../supabase/functions/_shared/googleCalendar";
+import {
+  googleSeriesKey,
+  isHiddenEvent,
+  SAME_TIME_WINDOW_MINUTES,
+  similarTitles,
+  type CalendarEvent,
+  type HiddenEvent,
+} from "../../supabase/functions/_shared/googleCalendar";
 import { dayKey } from "./habits";
 import type { TaskRow } from "../types/task";
 
@@ -77,6 +84,24 @@ function overlaps(event: ExternalEvent, from: Date, to: Date): boolean {
 export function linkKey(event: ExternalEvent): string {
   if (event.source === "google") return event.id;
   return event.recurring ? `${event.eventId}@${event.start}` : event.eventId;
+}
+
+// Names a repeating event as a whole; null for one that doesn't repeat.
+export function seriesKey(event: ExternalEvent): string | null {
+  if (!event.recurring) return null;
+  return event.source === "google" ? googleSeriesKey(event.id) : event.eventId;
+}
+
+// Leaves out the events the user removed from Aidha.
+export function withoutHidden(events: ExternalEvent[], hidden: HiddenEvent[]): ExternalEvent[] {
+  if (hidden.length === 0) return events;
+  return events.filter(
+    (e) =>
+      !isHiddenEvent(
+        { key: linkKey(e), seriesKey: seriesKey(e), title: e.title, start: e.start, allDay: e.allDay },
+        hidden
+      )
+  );
 }
 
 // All-day events first, then by start time.
@@ -170,6 +195,43 @@ export function withoutPhoneCopies(google: ExternalEvent[], device: ExternalEven
 }
 
 const clock = (d: Date) => d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+
+const DAY_MS = 86_400_000;
+
+// Longer than a day: a trip or a conference, rather than an appointment.
+export function spansDays(event: Pick<ExternalEvent, "start" | "end">): boolean {
+  return new Date(event.end).getTime() - new Date(event.start).getTime() > DAY_MS;
+}
+
+// "Day 2 of 3" for an event that runs over several days; null for any other,
+// including one that just crosses midnight.
+export function tripDay(event: ExternalEvent, day: Date): string | null {
+  if (!spansDays(event)) return null;
+  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const first = midnight(new Date(event.start));
+  // Rounded, since a day with a clock change isn't 24 hours.
+  const count = (to: Date) => Math.round((midnight(to) - first) / DAY_MS) + 1;
+  const total = count(new Date(new Date(event.end).getTime() - 1));
+  return total > 1 ? `Day ${count(day)} of ${total}` : null;
+}
+
+// The same with the time it starts or ends, on the days it does.
+export function tripLabel(event: ExternalEvent, day: Date): string | null {
+  const which = tripDay(event, day);
+  if (!which) return null;
+  const time = timeLabel(event, day);
+  return time === "All day" ? which : `${which} · ${time.charAt(0).toLowerCase()}${time.slice(1)}`;
+}
+
+// When an event starts and ends, in full, for its own page. All-day events have
+// no times, and their stored end is just past the last day.
+export function rangeLabels(event: ExternalEvent): { from: string; to: string } {
+  const label = (d: Date) =>
+    d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) +
+    (event.allDay ? "" : `, ${clock(d)}`);
+  const end = new Date(event.end);
+  return { from: label(new Date(event.start)), to: label(event.allDay ? new Date(end.getTime() - 1) : end) };
+}
 
 // How an event's time reads on a given day.
 export function timeLabel(event: ExternalEvent, day: Date): string {

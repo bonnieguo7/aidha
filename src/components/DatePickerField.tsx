@@ -1,5 +1,6 @@
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Platform, Pressable, StyleSheet, Text } from "react-native";
+import PickerCard from "./PickerCard";
 import { colors, radius, type } from "../lib/theme";
 
 function pad(n: number): string {
@@ -57,16 +58,18 @@ export default function DatePickerField({
   }
 
   return (
-    <DateTimePicker
-      value={dateValue}
-      mode="date"
-      display="inline"
-      themeVariant="light"
-      accentColor={colors.accent}
-      onChange={(_event, selected) => {
-        if (selected) onChange(dateToDateString(selected));
-      }}
-    />
+    <PickerCard>
+      <DateTimePicker
+        value={dateValue}
+        mode="date"
+        display="inline"
+        themeVariant="light"
+        accentColor={colors.accent}
+        onChange={(_event, selected) => {
+          if (selected) onChange(dateToDateString(selected));
+        }}
+      />
+    </PickerCard>
   );
 }
 

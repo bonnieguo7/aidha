@@ -3,12 +3,15 @@ import { corsHeaders } from "../_shared/cors.ts";
 import { describeContext, validateChanges, type ChatContext } from "../_shared/chatChanges.ts";
 import { describeToday, upcomingDays } from "../_shared/dateContext.ts";
 import { durationWithEstimate } from "../_shared/duration.ts";
-import { resolveTopic, sanitizeSuggestions } from "../_shared/suggestions.ts";
+import { resolveTopic, suggestionsFor, wantsNoMoreQuestions } from "../_shared/suggestions.ts";
 
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY");
 const ANTHROPIC_MODEL = "claude-haiku-4-5-20251001";
 const ANTHROPIC_VERSION = "2023-06-01";
 const MAX_USER_TURNS = 4;
+// A client that can take several items at once may need questions about each.
+const MAX_USER_TURNS_SEVERAL = 10;
+const MAX_ITEMS = 10;
 
 const EXTRACT_TASK_TOOL = {
   name: "extract_task",
@@ -109,6 +112,44 @@ const EXTRACT_TASK_TOOL = {
     required: ["type", "title", "date_certainty", "requires_downtime", "needs_clarification"],
   },
 };
+
+// Offered only to app versions that can show more than one draft.
+const EXTRACT_MANY_TOOL = {
+  name: "extract_tasks",
+  description:
+    "Extract several separate tasks or events named in one request. Use this instead of extract_task whenever there are two or more.",
+  input_schema: {
+    type: "object",
+    properties: { items: { type: "array", items: EXTRACT_TASK_TOOL.input_schema } },
+    required: ["items"],
+  },
+};
+
+const MANY_RULES = `
+
+Several things at once: when the current request names two or more separate
+things to remember ("I have dinner and a workout class today", "pay rent, call
+mom and pick up the package"), call extract_tasks with one entry for each.
+Never merge them into one and never drop one. A single outing or activity with
+companions or parts ("lunch with Sam and Alex") is still one. For several
+things:
+- Find out what you need about each one exactly as if it were the only one,
+  following every rule above, and never ask for something the user already
+  said. An event gets asked its time and place, and NEVER
+  its priority. A task gets asked when it's needed and then its priority.
+- Ask about ONE item at a time, one question at a time, and name the item in the
+  question ("What time is your dinner?", "Where's your workout class?", "How
+  high priority is paying rent?"), with the same suggested_replies as for a
+  single item. Set topic by what this question asks ("time", "location",
+  "priority"), for the second and later items too. Never cover two items in one
+  question. Finish one item before starting the next, in the order the user
+  named them.
+- Call extract_tasks only once nothing is left to ask about any of them, and
+  include every item with everything gathered along the way.
+- "Skip" or "I don't know" passes on that one question only: don't ask it again,
+  carry on with the rest, and leave the gap in needs_clarification.
+- "Just save them" (or anything meaning no more questions) ends all the
+  questions: call extract_tasks right away with what you have.`;
 
 // Renaming is offered only to app versions that can show it.
 const changeItemsTool = (canRename: boolean) => ({
@@ -526,6 +567,8 @@ const requestSchema = z.object({
   open_from: z.number().int().min(0).optional().catch(undefined),
   current_datetime: z.string().min(1, "current_datetime is required"),
   timezone: z.string().min(1, "timezone is required"),
+  // The app can show several drafts from one message.
+  multi: z.boolean().optional().catch(false),
 });
 
 const askQuestionInputSchema = z.object({
@@ -655,6 +698,48 @@ function parseLocalIso(iso: string): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+// What the app gets for one item: the model's fields with the date and length
+// arithmetic done here.
+function finishTask(parsed: z.infer<typeof parsedTaskSchema>, current_datetime: string) {
+  // booking_travel_datetime/booking_lead_days (and end_datetime, below) are internal-only - the model
+  // resolves the travel date, but the actual "N days before" subtraction
+  // happens here in code rather than being trusted to the model's own
+  // arithmetic. Never expose these two fields to the client.
+  const {
+    booking_travel_datetime,
+    booking_lead_days,
+    duration_minutes,
+    end_datetime,
+    estimated_duration_minutes,
+    ...rest
+  } = parsed;
+  let datetime = rest.datetime;
+
+  if (booking_travel_datetime) {
+    const leadDays = booking_lead_days ?? 2;
+    const computed = subtractDaysFromLocalIso(booking_travel_datetime, leadDays);
+    const computedDate = computed ? parseLocalIso(computed) : null;
+    const now = parseLocalIso(current_datetime);
+
+    // Never backdate the reminder before "now" - if the lead time would push
+    // it into the past (e.g. the trip is only a day or two away), fall back
+    // to the travel date itself instead.
+    datetime = computedDate && now && computedDate.getTime() > now.getTime() ? computed : booking_travel_datetime;
+  }
+
+  // Same reasoning for duration: the model reports a stated length or end
+  // time, and the minutes are worked out here. Events and tasks both carry one.
+  // What the user said wins; otherwise the model's estimate of a usual length.
+  const duration = durationWithEstimate(duration_minutes, datetime, end_datetime, estimated_duration_minutes);
+
+  return {
+    ...rest,
+    datetime,
+    duration_minutes: duration,
+    remind_on_arrival: Boolean(rest.location && rest.remind_on_arrival),
+  };
+}
+
 function jsonResponse(body: unknown, status: number) {
   return new Response(JSON.stringify(body), {
     status,
@@ -690,8 +775,14 @@ Deno.serve(async (req) => {
   const remembers = openFrom !== undefined;
   const hasHistory = (openFrom ?? 0) > 0;
   // Only the current request counts towards the question limit.
-  const userTurnCount = messages.slice(openFrom ?? 0).filter((m) => m.role === "user").length;
-  const mustFinalize = userTurnCount >= MAX_USER_TURNS;
+  const userReplies = messages.slice(openFrom ?? 0).filter((m) => m.role === "user");
+  const userTurnCount = userReplies.length;
+  const multi = Boolean(parsedRequest.data.multi);
+  // Only as an answer to a question: an opening message is still a new request.
+  const toldToStop = userTurnCount > 1 && wantsNoMoreQuestions(userReplies[userTurnCount - 1].content);
+  const mustFinalize = toldToStop || userTurnCount >= (multi ? MAX_USER_TURNS_SEVERAL : MAX_USER_TURNS);
+
+  const extractTools = [EXTRACT_TASK_TOOL, ...(multi ? [EXTRACT_MANY_TOOL] : [])];
 
   let anthropicResponse: Response;
   try {
@@ -704,19 +795,26 @@ Deno.serve(async (req) => {
       },
       body: JSON.stringify({
         model: ANTHROPIC_MODEL,
-        max_tokens: 1024,
+        max_tokens: multi ? 4096 : 1024,
         system:
           buildSystemPrompt(current_datetime, timezone) +
+          (multi ? MANY_RULES : "") +
           (canChange ? changeRules(context!, remembers) : "") +
           (hasHistory ? HISTORY_RULES : ""),
         messages: messages.map((m) => ({ role: m.role, content: m.content })),
         // Out of turns, it has to act: save something new, or (when the user's
         // items were sent) change an existing one.
-        tools: [EXTRACT_TASK_TOOL, ...(canChange ? [changeItemsTool(remembers)] : []), ASK_QUESTION_TOOL],
+        tools: [
+          ...extractTools,
+          ...(canChange ? [changeItemsTool(remembers)] : []),
+          // Told to stop, or out of turns with several possible ways to save:
+          // asking isn't one of them.
+          ...(toldToStop || (multi && mustFinalize && !canChange) ? [] : [ASK_QUESTION_TOOL]),
+        ],
         // With history, a tool is required so it can't just claim to have done something.
         tool_choice: !mustFinalize
           ? { type: hasHistory ? "any" : "auto" }
-          : canChange
+          : canChange || multi
             ? { type: "any" }
             : { type: "tool", name: "extract_task" },
       }),
@@ -767,7 +865,7 @@ Deno.serve(async (req) => {
           type: "question",
           question: validated.data.question,
           topic,
-          suggestions: sanitizeSuggestions(validated.data.suggested_replies),
+          suggestions: suggestionsFor(topic, validated.data.suggested_replies),
           // What kind of place to look up near the user (see suggest-places).
           ...(topic === "location" && placeSearch && placeSearch.length <= 60
             ? { placeQuery: placeSearch, ...(validated.data.place_type ? { placeType: validated.data.place_type } : {}) }
@@ -778,60 +876,29 @@ Deno.serve(async (req) => {
     }
   }
 
-  const toolUseBlock = anthropicData.content?.find(
-    (block: { type: string; name?: string }) => block.type === "tool_use" && block.name === "extract_task"
-  );
+  // One call per item, or one call listing them all.
+  const found: unknown[] = (anthropicData.content ?? [])
+    .flatMap((block: { type: string; name?: string; input?: { items?: unknown } }) => {
+      if (block.type !== "tool_use") return [];
+      if (block.name === "extract_task") return [block.input];
+      return block.name === "extract_tasks" && Array.isArray(block.input?.items) ? block.input.items : [];
+    })
+    .slice(0, multi ? MAX_ITEMS : 1);
 
-  if (toolUseBlock) {
-    const validated = parsedTaskSchema.safeParse(toolUseBlock.input);
-    if (!validated.success) {
-      return jsonResponse(
-        { error: "Model response failed validation.", details: validated.error.flatten() },
-        502
-      );
+  if (found.length > 0) {
+    const items = [];
+    for (const input of found) {
+      const validated = parsedTaskSchema.safeParse(input);
+      if (!validated.success) {
+        return jsonResponse(
+          { error: "Model response failed validation.", details: validated.error.flatten() },
+          502
+        );
+      }
+      items.push(finishTask(validated.data, current_datetime));
     }
-
-    // booking_travel_datetime/booking_lead_days (and end_datetime, below) are internal-only - the model
-    // resolves the travel date, but the actual "N days before" subtraction
-    // happens here in code rather than being trusted to the model's own
-    // arithmetic. Never expose these two fields to the client.
-    const {
-      booking_travel_datetime,
-      booking_lead_days,
-      duration_minutes,
-      end_datetime,
-      estimated_duration_minutes,
-      ...rest
-    } = validated.data;
-    let datetime = rest.datetime;
-
-    if (booking_travel_datetime) {
-      const leadDays = booking_lead_days ?? 2;
-      const computed = subtractDaysFromLocalIso(booking_travel_datetime, leadDays);
-      const computedDate = computed ? parseLocalIso(computed) : null;
-      const now = parseLocalIso(current_datetime);
-
-      // Never backdate the reminder before "now" - if the lead time would push
-      // it into the past (e.g. the trip is only a day or two away), fall back
-      // to the travel date itself instead.
-      datetime = computedDate && now && computedDate.getTime() > now.getTime() ? computed : booking_travel_datetime;
-    }
-
-    // Same reasoning for duration: the model reports a stated length or end
-    // time, and the minutes are worked out here. Events and tasks both carry one.
-    // What the user said wins; otherwise the model's estimate of a usual length.
-    const duration = durationWithEstimate(duration_minutes, datetime, end_datetime, estimated_duration_minutes);
-
     return jsonResponse(
-      {
-        type: "result",
-        data: {
-          ...rest,
-          datetime,
-          duration_minutes: duration,
-          remind_on_arrival: Boolean(rest.location && rest.remind_on_arrival),
-        },
-      },
+      items.length > 1 ? { type: "results", data: items } : { type: "result", data: items[0] },
       200
     );
   }
@@ -846,5 +913,9 @@ Deno.serve(async (req) => {
 
   // The model answered in plain text instead of calling ask_question - still a
   // usable question, just without suggestions.
-  return jsonResponse({ type: "question", question: textBlock.text.trim(), topic: resolveTopic(textBlock.text, "other"), suggestions: [] }, 200);
+  const topic = resolveTopic(textBlock.text, "other");
+  return jsonResponse(
+    { type: "question", question: textBlock.text.trim(), topic, suggestions: suggestionsFor(topic, []) },
+    200
+  );
 });

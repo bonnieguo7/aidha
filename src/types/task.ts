@@ -55,6 +55,8 @@ export type QuestionTopic = "time" | "location" | "recurrence" | "priority" | "o
 // absent or empty when there's nothing worth suggesting. `topic` is absent from
 // older deployments of the function.
 export type ParseTaskResponse =
+  // Several things named in one message.
+  | { type: "results"; data: ParsedTask[] }
   | {
       type: "question";
       question: string;
@@ -83,6 +85,9 @@ export interface TaskPatch {
   priority?: Priority | null;
   requires_downtime?: boolean;
   duration_minutes?: number | null;
+  // Only for something that isn't saved yet.
+  notes?: string | null;
+  remind_on_arrival?: boolean;
 }
 
 // Shape returned by the edit-task Edge Function: either a follow-up question or a patch to apply.

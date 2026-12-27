@@ -69,7 +69,7 @@ export default function ChatSummary({
         <ScrollView style={{ maxHeight: height * 0.35 }} contentContainerStyle={styles.body}>
           {summary ? (
             <>
-              <Text style={styles.text}>{summary.body}</Text>
+              <Text style={styles.text} selectable>{summary.body}</Text>
               <Text style={styles.hint}>
                 {summary.written ? "This morning's summary. " : ""}Reply to act on it - "I cleaned my room", "move
                 dinner to 8".

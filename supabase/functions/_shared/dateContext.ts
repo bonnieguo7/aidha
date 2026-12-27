@@ -26,6 +26,22 @@ export function describeToday(localIso: string): string | null {
   return `${WEEKDAYS[d.getUTCDay()]}, ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
 }
 
+// What each weekday name means when changing a task, spelled out so the model
+// only has to look it up: '"Friday" = 2027-01-01, "next Friday" = 2027-01-01'.
+// A bare name is the next one after today; "next" skips a day that's only one
+// or two days off, where people would say "tomorrow" or just the name.
+export function weekdayMeanings(localIso: string): string[] {
+  const start = parseDate(localIso);
+  if (!start) return [];
+  return Array.from({ length: 7 }, (_, i) => {
+    const days = i + 1;
+    const bare = new Date(start.getTime() + days * 86_400_000);
+    const next = new Date(bare.getTime() + (days <= 2 ? 7 * 86_400_000 : 0));
+    const name = WEEKDAYS[bare.getUTCDay()];
+    return `"${name}" = ${isoDate(bare)}, "next ${name}" = ${isoDate(next)}`;
+  });
+}
+
 // One line per day from today: "Saturday 2026-11-28 (today)", "Sunday
 // 2026-11-29 (tomorrow)", "Monday 2026-11-30", ...
 export function upcomingDays(localIso: string, count = 14): string[] {

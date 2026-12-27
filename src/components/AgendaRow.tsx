@@ -2,7 +2,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import CompleteCircle from "./CompleteCircle";
 import EventIcon from "./EventIcon";
-import { timeLabel, type ExternalEvent } from "../lib/externalEvents";
+import { timeLabel, tripDay, tripLabel, type ExternalEvent } from "../lib/externalEvents";
+import { removeEventFromAidha } from "../lib/hiddenEvents";
 import { colors, radius, type } from "../lib/theme";
 import { useCompleteAnimation } from "../lib/useCompleteAnimation";
 import { useOpenCalendarEvent } from "../lib/useOpenCalendarEvent";
@@ -89,7 +90,8 @@ export function TaskAgendaRow({
 }
 
 // An event from a connected calendar. Aidha only reads those, so there's nothing
-// to tick or delete. The calendar's name is the only sign of where it's from.
+// to tick; pressing and holding removes it from Aidha alone. The calendar's name
+// is the only sign of where it's from.
 export function ExternalAgendaRow({
   event,
   day,
@@ -109,13 +111,23 @@ export function ExternalAgendaRow({
   const openEvent = useOpenCalendarEvent();
   const time = timeLabel(event, day);
   const about = [event.location, event.calendarTitle].filter(Boolean).join(" · ");
-  const details = fullTime ? `${time} · ${about}` : about;
+  // An event over several days says which one this is. The start or end time is
+  // already on the right unless the row shows the full time.
+  const trip = tripDay(event, day);
+  const details = [fullTime ? (tripLabel(event, day) ?? time) : trip, about].filter(Boolean).join(" · ");
+  // A compact row has no second line, so the day goes on the right.
+  const meta = compact && trip ? trip : time.split(" - ")[0];
   return (
     <Pressable
       onPress={() => openEvent(event)}
+      onLongPress={() => removeEventFromAidha(event)}
       style={({ pressed }) => [styles.row, !isFirst && styles.divider, pressed && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={`${event.title}, ${time}, ${about}, from your calendar`}
+      accessibilityActions={[{ name: "delete", label: "Remove from Aidha" }]}
+      onAccessibilityAction={(e) => {
+        if (e.nativeEvent.actionName === "delete") removeEventFromAidha(event);
+      }}
+      accessibilityLabel={`${event.title}, ${tripLabel(event, day) ?? time}, ${about}, from your calendar`}
       accessibilityValue={isOver ? { text: "Over" } : undefined}
     >
       <EventIcon title={event.title} calendarTitle={event.calendarTitle} isOver={isOver} />
@@ -130,7 +142,7 @@ export function ExternalAgendaRow({
             </Text>
           )}
         </View>
-        {!fullTime && <Text style={[styles.meta, isOver && styles.over]}>{time.split(" - ")[0]}</Text>}
+        {!fullTime && <Text style={[styles.meta, isOver && styles.over]}>{meta}</Text>}
       </View>
     </Pressable>
   );

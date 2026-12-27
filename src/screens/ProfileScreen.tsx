@@ -8,6 +8,7 @@ import CalendarsCard from "../components/CalendarsCard";
 import FreshDeparturesCard from "../components/FreshDeparturesCard";
 import GoogleCalendarCard from "../components/GoogleCalendarCard";
 import MorningCheckInCard from "../components/MorningCheckInCard";
+import RemovedEventsCard from "../components/RemovedEventsCard";
 import SavedPlacesCard from "../components/SavedPlacesCard";
 import WeekRecapCard from "../components/WeekRecapCard";
 import { monthlyCounts, startOfWeek, weeklyCounts, type PeriodCount } from "../lib/accomplishments";
@@ -209,6 +210,7 @@ export default function ProfileScreen({ navigation }: Props) {
       <CalendarsCard />
       <View style={styles.cardGap} />
       <GoogleCalendarCard />
+      <RemovedEventsCard />
 
       <FreshDeparturesCard titleStyle={styles.sectionTitle} />
 

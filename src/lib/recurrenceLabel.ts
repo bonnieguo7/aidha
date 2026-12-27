@@ -27,6 +27,22 @@ export function weeklyDetail(days: number[]): string | null {
   return ordered.length > 0 ? `day_of_week:${ordered.map((d) => WEEKDAY_NAMES[d]).join(",")}` : null;
 }
 
+// The detail to keep when the frequency changes: the day(s) already named, if
+// they still mean something. Without them the date itself decides.
+export function detailForFrequency(frequency: RecurringFrequency | null, detail: string | null): string | null {
+  const applies =
+    (frequency === "weekly" && parseWeekdays(detail).size > 0) ||
+    (frequency === "monthly" && parseDayOfMonth(detail) !== null);
+  return applies ? detail : null;
+}
+
+// Switches a weekday on or off for a weekly repeat, which needs at least one.
+// Null if it was the last.
+export function toggleWeekday(detail: string | null, anchor: Date | null, day: number): string | null {
+  const current = weeklyDays(detail, anchor);
+  return weeklyDetail(current.includes(day) ? current.filter((d) => d !== day) : [...current, day]);
+}
+
 // "Every day", "Every week on Mon, Thu", "Every month on the 27th", "Every year on Nov 27".
 export function describeRecurrence(
   frequency: RecurringFrequency | null,

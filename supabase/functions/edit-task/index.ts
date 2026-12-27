@@ -1,5 +1,6 @@
 import { z } from "https://esm.sh/zod@3.23.8";
 import { corsHeaders } from "../_shared/cors.ts";
+import { describeToday, upcomingDays, weekdayMeanings } from "../_shared/dateContext.ts";
 import { resolveDurationMinutes } from "../_shared/duration.ts";
 
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY");
@@ -58,6 +59,36 @@ const UPDATE_TASK_TOOL = {
   },
 };
 
+// For something that isn't saved yet, which the app can change in full.
+const DRAFT_TOOL = {
+  ...UPDATE_TASK_TOOL,
+  input_schema: {
+    ...UPDATE_TASK_TOOL.input_schema,
+    properties: {
+      ...UPDATE_TASK_TOOL.input_schema.properties,
+      notes: {
+        type: ["string", "null"],
+        description:
+          "The complete new notes: things to bring, a door code, anything to remember. When adding to existing notes, include what's already there. Null to clear them.",
+      },
+      remind_on_arrival: {
+        type: "boolean",
+        description: "Whether to remind the user when they get to the location ('remind me when I get there'). Needs a location.",
+      },
+    },
+  },
+};
+
+const DRAFT_RULES = `
+
+This task has not been saved yet. The user was just shown it and can still
+change anything about it. If their message is clearly about a different, new
+thing to remember rather than a change to this one, don't call the tool:
+reply in one short sentence that they can save this one first and then tell
+you about the next. If they only say thanks or make small talk, reply that
+they can save it or tell you what to change.
+Never say you saved it.`;
+
 const UPDATE_TITLE_TOOL = {
   name: "update_title",
   description: "Set a new title for the task.",
@@ -90,22 +121,48 @@ If the title still makes sense as-is, don't call the tool - just reply with
 a short sentence saying so (this reply is not shown to the user).`;
 }
 
-function buildSystemPrompt(currentTaskJson: string, currentLocalDatetime: string, userTimezone: string): string {
+function buildSystemPrompt(currentTaskJson: string, taskDatetime: string | null, currentLocalDatetime: string, userTimezone: string): string {
   return `You are a task-editing assistant for a personal reminder app. The user is
 looking at an existing task and describing a change they want made to it in
 plain language.
 
 Current task (JSON):
 ${currentTaskJson}
+It is ${(taskDatetime && describeToday(taskDatetime)) ? `set for ${describeToday(taskDatetime)}` : "not set for any date"}.
 
 Current local date/time: ${currentLocalDatetime} (timezone: ${userTimezone})
+Today is ${describeToday(currentLocalDatetime) ?? "the date above"}.
 This is the user's local wall-clock time, not UTC. Do all date/time reasoning
 in this same local frame - never convert to UTC.
 
-You have one tool, update_task. Call it only once you have enough information
-to make the requested change unambiguously. Until then, reply with plain text
-asking exactly ONE short, specific question about the missing detail - do not
-call the tool yet.
+The next two weeks, for resolving weekdays - always take the date from this
+list rather than counting days yourself:
+${upcomingDays(currentLocalDatetime).join("\n")}
+
+What weekday names mean here. These are already decided, so use them as they
+are and never ask which one the user means:
+${weekdayMeanings(currentLocalDatetime).join("\n")}
+
+You have one tool, update_task. Your default is to call it straight away with
+the most ordinary reading of what the user said. They see the result before
+anything else happens and can correct it, so a sensible reading beats a
+question. Never ask them to confirm a day, a time or a repeat.
+
+Calls to make without asking:
+- "move it to Friday" -> datetime: that Friday's date from the list, at the
+  task's current time (also when today is a Friday)
+- "tomorrow" -> tomorrow's date at the task's current time, or at 09:00:00 if
+  the task has no date yet
+- "6pm" -> the task's current date at 18:00:00
+- "every week" -> recurring: weekly, interval_detail the weekday the task is
+  set for (today's weekday if it has no date)
+- "every day" -> recurring: daily, interval_detail ""
+- "no date", "whenever" -> datetime: null
+- "it takes 30 minutes" -> duration_minutes: 30
+
+Ask only when you can't act at all without a missing detail: "move it later"
+(how much later?), "change the place" (to where?). Then reply with one short
+plain sentence and don't call the tool. Never put a date or a weekday in it.
 
 Rules:
 - Only include fields in update_task that the user's instruction asked to
@@ -133,14 +190,12 @@ Rules:
 - Relative dates/times ("tomorrow", "next Tuesday", "an hour later") resolve
   against the current local date/time above and, when relevant, the task's
   current datetime.
-- If the instruction is ambiguous or missing information you need (e.g.
-  "move it later" with no amount given), ask ONE short clarifying question
-  instead of guessing.
+- Keep the task's current date when only a time is given, and its current time
+  when only a day is given. With no current time, use 09:00:00.
 - Your questions are shown as plain text, not markdown - never use
   formatting like **bold**, _italics_, or bullet lists.
-- Once you have enough information, call update_task immediately - don't
-  keep asking. If forced to call the tool before every detail is confirmed,
-  do your best with what's given.`;
+- If forced to call the tool with a detail still missing, do your best with
+  what's given.`;
 }
 
 const messageSchema = z.object({
@@ -168,6 +223,9 @@ const taskContextSchema = z.object({
   priority: z.enum(["high", "normal", "low"]).nullable(),
   requires_downtime: z.boolean(),
   duration_minutes: z.number().nullable().optional(),
+  // Sent only for a draft.
+  notes: z.string().nullable().optional(),
+  remind_on_arrival: z.boolean().optional(),
 });
 
 const requestSchema = z.object({
@@ -179,6 +237,8 @@ const requestSchema = z.object({
   // than an interactive request from the Ask AI box - constrains the response to a
   // title-only update with no clarifying questions.
   title_sync_only: z.boolean().optional().default(false),
+  // The task hasn't been saved yet.
+  is_draft: z.boolean().optional().default(false),
 });
 
 // Strips any trailing "Z"/UTC offset without touching undefined/null - unlike
@@ -202,7 +262,8 @@ const updateTaskSchema = z.object({
   recurring: z
     .object({
       frequency: z.enum(["daily", "weekly", "monthly", "yearly"]),
-      interval_detail: z.string(),
+      // Often left out for "every day", which has nothing to add.
+      interval_detail: z.string().optional().default(""),
     })
     .nullable()
     .optional(),
@@ -210,6 +271,8 @@ const updateTaskSchema = z.object({
   requires_downtime: z.boolean().optional(),
   duration_minutes: z.number().nullable().optional(),
   end_datetime: z.string().nullable().optional().transform(stripTzSuffix),
+  notes: z.string().nullable().optional(),
+  remind_on_arrival: z.boolean().optional(),
 });
 
 function jsonResponse(body: unknown, status: number) {
@@ -240,14 +303,14 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: "Invalid request.", details: parsedRequest.error.flatten() }, 400);
   }
 
-  const { task, messages, current_datetime, timezone, title_sync_only } = parsedRequest.data;
+  const { task, messages, current_datetime, timezone, title_sync_only, is_draft } = parsedRequest.data;
   const userTurnCount = messages.filter((m) => m.role === "user").length;
   const mustFinalize = userTurnCount >= MAX_USER_TURNS;
 
-  const tool = title_sync_only ? UPDATE_TITLE_TOOL : UPDATE_TASK_TOOL;
+  const tool = title_sync_only ? UPDATE_TITLE_TOOL : is_draft ? DRAFT_TOOL : UPDATE_TASK_TOOL;
   const system = title_sync_only
     ? buildTitleSyncSystemPrompt(JSON.stringify(task, null, 2))
-    : buildSystemPrompt(JSON.stringify(task, null, 2), current_datetime, timezone);
+    : buildSystemPrompt(JSON.stringify(task, null, 2), task.datetime, current_datetime, timezone) + (is_draft ? DRAFT_RULES : "");
 
   let anthropicResponse: Response;
   try {

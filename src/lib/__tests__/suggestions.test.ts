@@ -1,4 +1,4 @@
-import { resolveTopic, sanitizeSuggestions } from "../../../supabase/functions/_shared/suggestions";
+import { resolveTopic, sanitizeSuggestions, suggestionsFor, wantsNoMoreQuestions } from "../../../supabase/functions/_shared/suggestions";
 
 describe("sanitizeSuggestions", () => {
   it("passes through a clean list unchanged", () => {
@@ -72,5 +72,29 @@ describe("resolveTopic", () => {
   it("does not trigger on 'where' mid-sentence or as part of another word", () => {
     expect(resolveTopic("What time is it, and where is nowhere?", "time")).toBe("time");
     expect(resolveTopic("Wherever you like - what time?", "time")).toBe("time");
+  });
+});
+
+describe("priority questions", () => {
+  it("are recognised however the model tagged them", () => {
+    expect(resolveTopic("How high priority is calling mom?", "other")).toBe("priority");
+    expect(resolveTopic("What time is your priority review?", "time")).toBe("time");
+  });
+
+  it("always offer the three levels", () => {
+    expect(suggestionsFor("priority", undefined)).toEqual(["Low", "Normal", "High"]);
+    expect(suggestionsFor("time", ["Today at 6pm"])).toEqual(["Today at 6pm"]);
+  });
+});
+
+describe("wantsNoMoreQuestions", () => {
+  it("spots a request to stop asking", () => {
+    expect(wantsNoMoreQuestions("just save them")).toBe(true);
+    expect(wantsNoMoreQuestions("No more questions, please")).toBe(true);
+  });
+
+  it("leaves ordinary answers alone", () => {
+    expect(wantsNoMoreQuestions("skip")).toBe(false);
+    expect(wantsNoMoreQuestions("8pm, and save room for dessert")).toBe(false);
   });
 });
