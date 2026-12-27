@@ -3,8 +3,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { fetchCopiedEventKeys } from "./calendarCopy";
 import { fetchExternalEvents } from "./deviceCalendar";
-import { linkKey, sortEvents, withoutPhoneCopies, type ExternalEvent } from "./externalEvents";
+import { linkKey, sortEvents, withoutHidden, withoutPhoneCopies, type ExternalEvent } from "./externalEvents";
 import { expireGoogleCache, fetchGoogleEvents } from "./googleCalendar";
+import { fetchHiddenEvents, onHiddenEventsChange } from "./hiddenEvents";
 
 // Calendar events touching [start, end): the phone's calendars plus a connected
 // Google Calendar, each listed once. Reloads when the screen comes into view and
@@ -19,13 +20,17 @@ export function useExternalEvents(start: Date, end: Date): { events: ExternalEve
 
   const reload = useCallback(async () => {
     const id = ++latest.current;
-    const [device, google, copied] = await Promise.all([
+    const [device, google, copied, hidden] = await Promise.all([
       fetchExternalEvents(new Date(from), new Date(to)),
       fetchGoogleEvents(new Date(from), new Date(to)).catch(() => []),
       fetchCopiedEventKeys(),
+      fetchHiddenEvents(),
     ]);
     // An event Aidha has its own copy of is shown as that item instead.
-    const all = [...device, ...withoutPhoneCopies(google, device)].filter((e) => !copied.has(linkKey(e)));
+    // Removed ones are left out last, so a phone event still stands for its Google twin.
+    const all = withoutHidden([...device, ...withoutPhoneCopies(google, device)], hidden).filter(
+      (e) => !copied.has(linkKey(e))
+    );
     if (id === latest.current) setEvents(sortEvents(all));
   }, [from, to]);
 
@@ -41,6 +46,9 @@ export function useExternalEvents(start: Date, end: Date): { events: ExternalEve
     });
     return () => subscription.remove();
   }, [reload]);
+
+  // Removed from the list being looked at, so there's no coming back to reload it.
+  useEffect(() => onHiddenEventsChange(reload), [reload]);
 
   const refresh = useCallback(() => {
     expireGoogleCache();

@@ -45,5 +45,21 @@ export type QuestionTopic = "time" | "location" | "recurrence" | "priority" | "o
 // acts on "location" (it offers the user's own saved places), so a question
 // that plainly starts with "Where" is treated as one regardless of the tag.
 export function resolveTopic(question: string, modelTopic: QuestionTopic): QuestionTopic {
-  return /^\s*where\b/i.test(question) ? "location" : modelTopic;
+  if (/^\s*where\b/i.test(question)) return "location";
+  return PRIORITY_QUESTION.test(question) ? "priority" : modelTopic;
+}
+
+// Asking how important something is, as opposed to merely mentioning an item
+// with "priority" in its name.
+const PRIORITY_QUESTION = /\b(how high( a)? priority|what priority|how important)\b/i;
+
+// A priority question always has the same three answers. The model tends to
+// leave the buttons off when asking about a second or third item.
+export function suggestionsFor(topic: QuestionTopic, raw: unknown): string[] {
+  return topic === "priority" ? ["Low", "Normal", "High"] : sanitizeSuggestions(raw);
+}
+
+// "Just save them": the user is done answering questions.
+export function wantsNoMoreQuestions(reply: string): boolean {
+  return /\b(just save|no more questions|stop asking)\b/i.test(reply);
 }

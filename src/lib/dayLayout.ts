@@ -1,6 +1,6 @@
 import type { TaskRow } from "../types/task";
 import { DEFAULT_EVENT_MINUTES } from "./duration";
-import type { ExternalEvent } from "./externalEvents";
+import { tripDay, type ExternalEvent } from "./externalEvents";
 
 export const MINUTES_PER_DAY = 24 * 60;
 
@@ -44,7 +44,10 @@ export type DayBlock = Span &
 // events don't belong on the hour grid and are left out.
 export function buildExternalBlocks(events: ExternalEvent[], dayStart: Date, dayEnd: Date): DayBlock[] {
   return events
-    .filter((e) => !e.allDay && new Date(e.start) < dayEnd && new Date(e.end) >= dayStart)
+    // All-day and multi-day events are pinned above the grid instead: a trip's
+    // middle days would otherwise be one block the height of the whole day.
+    .filter((e) => !e.allDay && !tripDay(e, dayStart))
+    .filter((e) => new Date(e.start) < dayEnd && new Date(e.end) >= dayStart)
     .filter((e) => new Date(e.end) > dayStart || new Date(e.start) >= dayStart)
     .map((external) => {
       const startMinutes = dayMinutes(new Date(external.start), dayStart, dayEnd);

@@ -17,6 +17,7 @@ import ArchiveScreen from "./src/screens/ArchiveScreen";
 import AuthScreen from "./src/screens/AuthScreen";
 import CompletedTasksScreen from "./src/screens/CompletedTasksScreen";
 import DayScheduleScreen from "./src/screens/DayScheduleScreen";
+import CalendarEventScreen from "./src/screens/CalendarEventScreen";
 import EditTaskScreen from "./src/screens/EditTaskScreen";
 import HabitDetailScreen from "./src/screens/HabitDetailScreen";
 import HabitsScreen from "./src/screens/HabitsScreen";
@@ -82,6 +83,7 @@ function TodayStackNavigator() {
       <TodayStack.Screen name="StampAlbum" component={StampAlbumScreen} options={{ title: "Stamp album" }} />
       <TodayStack.Screen name="DaySchedule" component={DayScheduleScreen} options={{ title: "Day View" }} />
       <TodayStack.Screen name="EditTask" component={EditTaskScreen} />
+      <TodayStack.Screen name="CalendarEvent" component={CalendarEventScreen} options={{ title: "Event" }} />
     </TodayStack.Navigator>
   );
 }
@@ -93,6 +95,7 @@ function TaskListStackNavigator() {
       <TaskListStack.Screen name="DaySchedule" component={DayScheduleScreen} options={{ title: "Day View" }} />
       <TaskListStack.Screen name="Archive" component={ArchiveScreen} />
       <TaskListStack.Screen name="EditTask" component={EditTaskScreen} />
+      <TaskListStack.Screen name="CalendarEvent" component={CalendarEventScreen} options={{ title: "Event" }} />
     </TaskListStack.Navigator>
   );
 }
@@ -122,6 +125,7 @@ function ProfileStackNavigator() {
         options={({ route }) => ({ title: route.params.title })}
       />
       <ProfileStack.Screen name="EditTask" component={EditTaskScreen} />
+      <ProfileStack.Screen name="CalendarEvent" component={CalendarEventScreen} options={{ title: "Event" }} />
       <ProfileStack.Screen name="HabitDetail" component={HabitDetailScreen} />
     </ProfileStack.Navigator>
   );

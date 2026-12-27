@@ -14,7 +14,8 @@ import {
   type PositionedBlock,
 } from "../lib/dayLayout";
 import { isPastEvent, itemEnd } from "../lib/duration";
-import { eventsOnDay, isEventOver, timeLabel, type ExternalEvent } from "../lib/externalEvents";
+import { eventsOnDay, isEventOver, timeLabel, tripDay, tripLabel, type ExternalEvent } from "../lib/externalEvents";
+import { removeEventFromAidha } from "../lib/hiddenEvents";
 import { colors, radius, type } from "../lib/theme";
 import type { TaskRow } from "../types/task";
 import { useOpenCalendarEvent } from "../lib/useOpenCalendarEvent";
@@ -68,7 +69,11 @@ export default function DayTimeline({ date, tasks, external, isLoaded, isRefresh
     () => layoutBlocks([...buildDayBlocks(tasks, dayStart, dayEnd), ...buildExternalBlocks(external, dayStart, dayEnd)]),
     [tasks, external, dayStart, dayEnd]
   );
-  const allDay = useMemo(() => eventsOnDay(external, dayStart).filter((e) => e.allDay), [external, dayStart]);
+  // All-day events, and whatever runs over several days.
+  const pinned = useMemo(
+    () => eventsOnDay(external, dayStart).filter((e) => e.allDay || tripDay(e, dayStart)),
+    [external, dayStart]
+  );
   const showNowLine = isSameDay(date, now);
   const nowMinutes = dayMinutes(now, dayStart, dayEnd);
 
@@ -96,16 +101,18 @@ export default function DayTimeline({ date, tasks, external, isLoaded, isRefresh
   return (
     <View style={styles.scroll}>
       {/* Pinned above the grid, so it stays in view however far the day is scrolled. */}
-      {allDay.length > 0 && (
+      {pinned.length > 0 && (
         <View style={styles.allDayRow}>
           <Text style={styles.allDayLabel}>All day</Text>
           <View style={styles.allDayList}>
-            {allDay.map((event) => {
+            {pinned.map((event) => {
               const isOver = isEventOver(event, dayStart, now);
+              const trip = tripLabel(event, dayStart);
               return (
               <Pressable
                 key={event.id}
                 onPress={() => openEvent(event)}
+                onLongPress={() => removeEventFromAidha(event)}
                 style={[styles.allDayChip, isOver && styles.overBlock]}
                 accessibilityRole="button"
                 accessibilityValue={isOver ? { text: "Over" } : undefined}
@@ -116,6 +123,7 @@ export default function DayTimeline({ date, tasks, external, isLoaded, isRefresh
                 <Text style={[styles.allDayText, isOver && styles.overTitle]} numberOfLines={1}>
                   {event.title}
                 </Text>
+                {trip && <Text style={[styles.tripText, isOver && styles.overMeta]}>{trip}</Text>}
               </Pressable>
               );
             })}
@@ -186,6 +194,7 @@ function BlockView({
         accessibilityRole="button"
         accessibilityValue={isOver ? { text: "Over" } : undefined}
         onPress={onOpen}
+        onLongPress={() => removeEventFromAidha(event)}
         style={[styles.block, styles.eventBlock, isOver && styles.overBlock, geometry]}
       >
         <View style={[styles.accentBar, { backgroundColor: isOver ? colors.border : colors.accent }]} />
@@ -318,6 +327,11 @@ const styles = StyleSheet.create({
     borderRadius: radius.small,
     paddingHorizontal: 8,
     paddingVertical: 5,
+  },
+  tripText: {
+    marginLeft: "auto",
+    fontSize: type.caption,
+    color: colors.textSecondary,
   },
   allDayText: {
     flexShrink: 1,

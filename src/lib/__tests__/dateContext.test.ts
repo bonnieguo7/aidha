@@ -1,4 +1,4 @@
-import { describeToday, upcomingDays } from "../../../supabase/functions/_shared/dateContext";
+import { describeToday, upcomingDays, weekdayMeanings } from "../../../supabase/functions/_shared/dateContext";
 
 describe("describeToday", () => {
   it("names the weekday", () => {
@@ -26,4 +26,15 @@ describe("upcomingDays", () => {
       "Monday 2026-11-02",
     ]);
   });
+});
+
+it("spells out what each weekday name means, never today", () => {
+  // A Friday.
+  const meanings = weekdayMeanings("2026-12-25T14:00:00");
+  expect(meanings).toHaveLength(7);
+  expect(meanings[0]).toBe('"Saturday" = 2026-12-26, "next Saturday" = 2027-01-02');
+  expect(meanings[1]).toBe('"Sunday" = 2026-12-27, "next Sunday" = 2027-01-03');
+  expect(meanings[3]).toBe('"Tuesday" = 2026-12-29, "next Tuesday" = 2026-12-29');
+  expect(meanings[6]).toBe('"Friday" = 2027-01-01, "next Friday" = 2027-01-01');
+  expect(weekdayMeanings("nonsense")).toEqual([]);
 });

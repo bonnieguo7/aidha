@@ -280,6 +280,49 @@ export function similarTitles(a: string, b: string): boolean {
 
 export const SAME_TIME_WINDOW_MINUTES = SAME_TIME_MINUTES;
 
+// --- Events removed from Aidha ----------------------------------------------------
+
+// A row of hidden_events: an event, or a whole repeating one, that the user
+// doesn't want to see in Aidha. The calendar itself is never changed.
+export interface HiddenEvent {
+  event_key: string;
+  whole_series: boolean;
+  title: string;
+  starts_at: string;
+}
+
+export interface HideableEvent {
+  key: string;
+  // Shared by every occurrence; null for an event that doesn't repeat.
+  seriesKey: string | null;
+  title: string;
+  start: string;
+  allDay: boolean;
+}
+
+// Google names each occurrence "<series>_20261227T150000Z" (all-day: "_20261227").
+export function googleSeriesKey(id: string): string {
+  return id.replace(/_\d{8}(T\d{6}Z)?$/, "");
+}
+
+// All-day events start at a different instant in each time zone.
+const ALL_DAY_WINDOW_MS = 14 * 3_600_000;
+
+export function isHiddenEvent(event: HideableEvent, hidden: HiddenEvent[]): boolean {
+  return hidden.some((h) => {
+    if (h.event_key === (h.whole_series ? event.seriesKey : event.key)) return true;
+    // The same event read from somewhere else has another key, so go by its
+    // name and time. With every occurrence removed there's no time to check, so
+    // the name has to be exactly the same.
+    if (h.whole_series) {
+      return event.seriesKey !== null && h.title.trim().toLowerCase() === event.title.trim().toLowerCase();
+    }
+    if (!similarTitles(h.title, event.title)) return false;
+    const window = event.allDay ? ALL_DAY_WINDOW_MS : SAME_TIME_MINUTES * 60_000;
+    return Math.abs(Date.parse(h.starts_at) - Date.parse(event.start)) <= window;
+  });
+}
+
 export interface DigestEventItem {
   type: "event";
   title: string;

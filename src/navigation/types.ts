@@ -1,3 +1,4 @@
+import type { ExternalEvent } from "../lib/externalEvents";
 import type { HabitRow } from "../types/habit";
 import type { TaskRow } from "../types/task";
 
@@ -14,6 +15,8 @@ export type TasksStackParamList = {
   // Finished tasks and past events.
   Archive: undefined;
   EditTask: { task: TaskRow };
+  // A calendar event that runs over several days, to look at rather than edit.
+  CalendarEvent: { event: ExternalEvent };
   HabitDetail: { habit: HabitRow };
   // The Habits tab: the list of habits, and the page for starting a new one.
   HabitsHome: undefined;

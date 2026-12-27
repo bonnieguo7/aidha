@@ -1,4 +1,5 @@
 import { getCurrentUserLocation } from "./locationPermission";
+import { freshChecklist } from "./notes";
 import { cancelNotification } from "./notifications";
 import { computeNextOccurrence } from "./recurrence";
 import { refreshLeavingNotification, updateDepartureForTask } from "./scheduleDeparture";
@@ -40,7 +41,7 @@ export async function createNextOccurrence(task: TaskRow): Promise<TaskRow | nul
       priority: task.priority,
       requires_downtime: task.requires_downtime,
       duration_minutes: task.duration_minutes,
-      notes: task.notes,
+      notes: freshChecklist(task.notes),
       latitude: task.latitude,
       longitude: task.longitude,
       resolved_address: task.resolved_address,

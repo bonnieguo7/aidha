@@ -7,6 +7,9 @@ import {
   listCalendars,
   refreshAccessToken,
   calendarDigestItems,
+  googleSeriesKey,
+  isHiddenEvent,
+  type HiddenEvent,
 } from "../_shared/googleCalendar.ts";
 import {
   composeMorningMessage,
@@ -82,8 +85,27 @@ async function googleEventItems(
       .eq("user_id", userId)
       .not("external_event_id", "is", null);
     const copied = new Set((copies.data ?? []).map((c: { external_event_id: string }) => c.external_event_id));
+    // Nor are ones the user removed from Aidha.
+    const removed = await supabase
+      .from("hidden_events")
+      .select("event_key, whole_series, title, starts_at")
+      .eq("user_id", userId);
+    const hidden: HiddenEvent[] = removed.data ?? [];
     return calendarDigestItems(
-      events.filter((e) => !copied.has(e.id)),
+      events.filter(
+        (e) =>
+          !copied.has(e.id) &&
+          !isHiddenEvent(
+            {
+              key: e.id,
+              seriesKey: e.recurring ? googleSeriesKey(e.id) : null,
+              title: e.title,
+              start: e.start,
+              allDay: e.allDay,
+            },
+            hidden
+          )
+      ),
       today,
       (iso) => toLocalWallClock(iso, timeZone),
       items

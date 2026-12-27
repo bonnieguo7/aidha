@@ -1,4 +1,4 @@
-import { linkKey, type ExternalEvent } from "./externalEvents";
+import { linkKey, spansDays, type ExternalEvent } from "./externalEvents";
 import { supabase } from "./supabase";
 import type { TaskRow } from "../types/task";
 
@@ -6,17 +6,14 @@ import type { TaskRow } from "../types/task";
 // copy of it. Opening an event shows a draft; the copy is saved on the first
 // change, and from then on it stands in for the calendar's entry.
 
-const DAY_MS = 86_400_000;
 // An all-day event has no time: its copy starts at 9 and stays current until
 // the evening (a past event is archived once it ends).
 const ALL_DAY_START_HOUR = 9;
 const ALL_DAY_MINUTES = 12 * 60;
 
-// Longer than a day. An Aidha item has a single date, so a copy would lose the
-// other days - these open in the calendar instead.
-export function spansDays(event: ExternalEvent): boolean {
-  return new Date(event.end).getTime() - new Date(event.start).getTime() > DAY_MS;
-}
+// An Aidha item has a single date, so a copy of an event that spans days would
+// lose the others - those get a view-only page instead.
+export { spansDays };
 
 // What the edit screen shows for an event that has no copy yet. Nothing is saved.
 export function draftFromEvent(event: ExternalEvent): TaskRow {
