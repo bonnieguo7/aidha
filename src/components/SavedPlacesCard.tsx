@@ -4,10 +4,10 @@ import { useCallback, useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import {
   fetchSavedPlaces,
-  findSavedPlace,
   HOME,
   MAX_PLACE_NAME_LENGTH,
-  placeNameFrom,
+  newPlaceName,
+  placeNamed,
   savedPlaceLabel,
   WORK,
   type SavedPlace,
@@ -41,8 +41,8 @@ export default function SavedPlacesCard() {
 
   function nameNewPlace() {
     if (!places || !draft?.trim()) return;
-    const name = placeNameFrom(draft);
-    const existing = findSavedPlace(name, places);
+    const name = newPlaceName(draft);
+    const existing = placeNamed(name, places);
     if (existing) {
       Alert.alert(`You already have ${savedPlaceLabel(existing.name)}`, "Tap it in the list to change where it is.");
       return;

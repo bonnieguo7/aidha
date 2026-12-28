@@ -64,10 +64,24 @@ export function findSavedPlace(text: string | null | undefined, places: SavedPla
 
 // What to save a place as, from how the user put it: "the gym" -> "Gym".
 export function placeNameFrom(text: string): string {
-  const builtIn = builtInPlace(text);
-  if (builtIn) return builtIn;
+  return builtInPlace(text) ?? asTyped(text);
+}
+
+// What to save a new place the user names in Profile. Only "home" and "work" are
+// the built-in two there, so "Apartment" or "Office" can be places of their own.
+export function newPlaceName(text: string): string {
+  const plain = withoutLead(text).toLowerCase();
+  return plain === HOME || plain === WORK ? plain : asTyped(text);
+}
+
+function asTyped(text: string): string {
   const name = withoutLead(text).slice(0, MAX_PLACE_NAME_LENGTH).trim();
   return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+// The saved place already going by a name, without "apartment" meaning home.
+export function placeNamed(name: string, places: SavedPlace[]): SavedPlace | null {
+  return places.find((p) => placeKey(p.name) === placeKey(name)) ?? null;
 }
 
 export function savedPlaceLabel(name: string): string {

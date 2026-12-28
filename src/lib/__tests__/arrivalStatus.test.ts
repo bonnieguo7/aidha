@@ -1,6 +1,6 @@
 import { arrivalStatus } from "../arrivalStatus";
 import { wantsLeavingBy } from "../leavingBy";
-import { builtInPlace, findSavedPlace, isFindable, placeNameFrom } from "../savedPlaces";
+import { builtInPlace, findSavedPlace, isFindable, newPlaceName, placeNamed, placeNameFrom } from "../savedPlaces";
 
 jest.mock("../supabase", () => ({}));
 jest.mock("../locationPermission", () => ({}));
@@ -28,6 +28,17 @@ it("finds a saved place however it's said", () => {
 
 it("names a new place from how it was said", () => {
   expect(["the gym", "mom's house", "my office", "at school"].map(placeNameFrom)).toEqual(["Gym", "Mom's house", "work", "School"]);
+});
+
+it("lets an apartment be somewhere other than home", () => {
+  const at = (name: string) => ({ ...work, name });
+  const home = at("home");
+  expect(["my apartment", "Office", "Home", "at work"].map(newPlaceName)).toEqual(["Apartment", "Office", "home", "work"]);
+  expect(placeNamed("Apartment", [home])).toBeNull();
+  expect(placeNamed("home", [home])).toBe(home);
+  // Once saved, it's the one meant. Until then it still means home.
+  expect(findSavedPlace("my apartment", [home, at("Apartment")])?.name).toBe("Apartment");
+  expect(findSavedPlace("my apartment", [home])?.name).toBe("home");
 });
 
 it("knows which places a map can find", () => {
