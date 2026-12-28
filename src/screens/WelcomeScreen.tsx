@@ -12,8 +12,12 @@ import { createHabit, fetchHabits } from "../lib/habitsApi";
 import { HABIT_SUGGESTIONS, hasHabitTitled } from "../lib/habitSuggestions";
 import { healthAvailable, requestHealthAccess } from "../lib/health";
 import { finalizeHabit } from "../lib/habits";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 import type { HabitDraft } from "../types/habit";
+import SkyScreen from "../components/SkyScreen";
+import { useSky } from "../lib/SkyContext";
+import { skyChip } from "../lib/sky";
 
 type Step = "calendar" | "permissions" | "habits";
 type Permission = "unknown" | "on" | "off" | "blocked";
@@ -28,7 +32,10 @@ function asPermission(result: { status: string; canAskAgain: boolean }): Permiss
 // What a new account sees first. Every step can be skipped, and everything here
 // can be changed later.
 export default function WelcomeScreen({ onDone }: { onDone: () => void }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
+  const { sky } = useSky();
   const { session } = useAuth();
   const email = session?.user.app_metadata?.provider === "google" ? session.user.email : undefined;
   // Calendar needs a build that can sign in with Google.
@@ -138,7 +145,7 @@ export default function WelcomeScreen({ onDone }: { onDone: () => void }) {
           : { label: "Finish", onPress: next };
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }]}>
+    <SkyScreen style={[styles.container, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }]}>
       <View style={styles.top}>
         <View
           style={styles.dots}
@@ -146,7 +153,7 @@ export default function WelcomeScreen({ onDone }: { onDone: () => void }) {
           accessibilityLabel={`Step ${index + 1} of ${steps.length}`}
         >
           {steps.map((s, i) => (
-            <View key={s} style={[styles.dot, i <= index && styles.dotOn]} />
+            <View key={s} style={[styles.dot, { backgroundColor: sky.ink }, i > index && styles.dotOff]} />
           ))}
         </View>
         <Pressable
@@ -158,16 +165,16 @@ export default function WelcomeScreen({ onDone }: { onDone: () => void }) {
           hitSlop={12}
           accessibilityRole="button"
         >
-          <Text style={styles.skip}>Skip</Text>
+          <Text style={[styles.skip, { color: sky.muted }]}>Skip</Text>
         </Pressable>
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
         {step === "calendar" && (
           <>
-            <Ionicons name="calendar-outline" size={40} color={colors.accent} />
-            <Text style={styles.title}>Bring your calendar</Text>
-            <Text style={styles.body}>
+            <Ionicons name="calendar-outline" size={40} color={sky.ink} />
+            <Text style={[styles.title, { color: sky.ink }]}>Bring your calendar</Text>
+            <Text style={[styles.body, { color: sky.muted }]}>
               Your Google events show next to your tasks and in your morning summary. Aidha can only read them.
             </Text>
             {calendar.connected && (
@@ -181,9 +188,9 @@ export default function WelcomeScreen({ onDone }: { onDone: () => void }) {
 
         {step === "permissions" && (
           <>
-            <Ionicons name="notifications-outline" size={40} color={colors.accent} />
-            <Text style={styles.title}>Know when to leave</Text>
-            <Text style={styles.body}>
+            <Ionicons name="notifications-outline" size={40} color={sky.ink} />
+            <Text style={[styles.title, { color: sky.ink }]}>Know when to leave</Text>
+            <Text style={[styles.body, { color: sky.muted }]}>
               Aidha reminds you about what's coming, and works out when to head out from where you are.
             </Text>
             <View style={styles.card}>
@@ -206,9 +213,9 @@ export default function WelcomeScreen({ onDone }: { onDone: () => void }) {
 
         {step === "habits" && (
           <>
-            <Ionicons name="flame-outline" size={40} color={colors.accent} />
-            <Text style={styles.title}>Pick a few habits</Text>
-            <Text style={styles.body}>Start small. Two or three is plenty, and you can change them any time.</Text>
+            <Ionicons name="flame-outline" size={40} color={sky.ink} />
+            <Text style={[styles.title, { color: sky.ink }]}>Pick a few habits</Text>
+            <Text style={[styles.body, { color: sky.muted }]}>Start small. Two or three is plenty, and you can change them any time.</Text>
             <View style={styles.chips}>
               {SUGGESTIONS.map(({ emoji, draft }) => {
                 const have = hasHabitTitled(existing, draft.title);
@@ -230,7 +237,7 @@ export default function WelcomeScreen({ onDone }: { onDone: () => void }) {
                 );
               })}
             </View>
-            {usesHealth && <Text style={styles.note}>Some of these can check themselves off from Apple Health.</Text>}
+            {usesHealth && <Text style={[styles.note, { color: sky.muted }]}>Some of these can check themselves off from Apple Health.</Text>}
           </>
         )}
 
@@ -245,7 +252,7 @@ export default function WelcomeScreen({ onDone }: { onDone: () => void }) {
       >
         {busy ? <ActivityIndicator color={colors.onSurfaceInverse} /> : <Text style={styles.buttonText}>{primary.label}</Text>}
       </Pressable>
-    </View>
+    </SkyScreen>
   );
 }
 
@@ -260,6 +267,8 @@ function PermissionRow({
   permission: Permission;
   onPress: () => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   return (
     <View style={styles.row}>
       <View style={styles.rowText}>
@@ -279,10 +288,8 @@ function PermissionRow({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   container: {
-    flex: 1,
-    backgroundColor: colors.background,
     paddingHorizontal: 24,
   },
   top: {
@@ -299,10 +306,9 @@ const styles = StyleSheet.create({
     width: 22,
     height: 4,
     borderRadius: radius.pill,
-    backgroundColor: colors.border,
   },
-  dotOn: {
-    backgroundColor: colors.accent,
+  dotOff: {
+    opacity: 0.3,
   },
   skip: {
     fontSize: type.body,
@@ -326,6 +332,9 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   connected: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.medium,
+    padding: 12,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
@@ -409,6 +418,7 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
   error: {
+    ...skyChip(colors),
     color: colors.danger,
     marginTop: 16,
   },

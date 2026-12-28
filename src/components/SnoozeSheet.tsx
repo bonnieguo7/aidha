@@ -5,7 +5,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import DateTimeField from "./DateTimeField";
 import { isoToLocalNaive, localNaiveToUtcIso } from "../lib/localDatetime";
 import { formatUntil, snoozeChoices } from "../lib/snoozeTask";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 import type { TaskRow } from "../types/task";
 
 // The snooze menu: a few one-tap times, or any date and time. Mount it per task
@@ -20,6 +21,8 @@ export default function SnoozeSheet({
   onSnooze: (until: Date) => Promise<string | null>;
   onClose: () => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const [choices] = useState(() => snoozeChoices(task));
   const [isCustom, setIsCustom] = useState(false);
@@ -140,7 +143,7 @@ export default function SnoozeSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   wrap: {
     flex: 1,
     justifyContent: "flex-end",

@@ -13,12 +13,15 @@ import {
   type GoogleCalendarChoice,
   type GoogleStatus,
 } from "../lib/googleCalendar";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 
 // Profile's Google Calendar connection. Aidha reads the calendar on its server
 // (so the morning summary can include it) with read-only access, and the user
 // can disconnect at any time.
 export default function GoogleCalendarCard() {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   // Undefined while first checking; null if the check failed.
   const [status, setStatus] = useState<GoogleStatus | null | undefined>(undefined);
   const [calendars, setCalendars] = useState<GoogleCalendarChoice[]>([]);
@@ -181,7 +184,7 @@ export default function GoogleCalendarCard() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.medium,

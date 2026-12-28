@@ -2,7 +2,9 @@ import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { DURATION_PRESETS, formatDuration, parseDurationInput } from "../lib/duration";
 import { WEEK_ORDER } from "../lib/recurrenceLabel";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
+import type { Palette } from "../lib/theme";
 
 // The controls for choosing a task's or habit's details, shared by the forms for
 // new ones and the pages of saved ones.
@@ -19,6 +21,7 @@ export function SegmentedControl<T extends string>({
   // Smaller chips, for a row of choices inside a card.
   compact?: boolean;
 }) {
+  const fieldEditorStyles = useStyles(makeFieldEditorStyles);
   return (
     <View style={[fieldEditorStyles.segmentedControl, compact && fieldEditorStyles.segmentedControlCompact]}>
       {options.map((option) => {
@@ -63,6 +66,7 @@ export function WeekdayPicker({
   onToggle: (day: number) => void;
   disabled?: boolean;
 }) {
+  const fieldEditorStyles = useStyles(makeFieldEditorStyles);
   return (
     <View style={fieldEditorStyles.weekdays}>
       {WEEK_ORDER.map((day) => {
@@ -101,6 +105,8 @@ export function DurationPicker({
   onChange: (minutes: number | null) => void;
   compact?: boolean;
 }) {
+  const colors = useColors();
+  const fieldEditorStyles = useStyles(makeFieldEditorStyles);
   const isPreset = value !== null && PRESET_MINUTES.includes(value);
   const [customText, setCustomText] = useState(value !== null && !isPreset ? String(value) : "");
   const customInvalid = customText.trim() !== "" && parseDurationInput(customText) === null;
@@ -154,6 +160,8 @@ export function EditorActions({
   onCancel: () => void;
   saving: boolean;
 }) {
+  const colors = useColors();
+  const fieldEditorStyles = useStyles(makeFieldEditorStyles);
   return (
     <View style={fieldEditorStyles.editorActionsRow}>
       <Pressable
@@ -175,7 +183,7 @@ export function EditorActions({
   );
 }
 
-export const fieldEditorStyles = StyleSheet.create({
+export const makeFieldEditorStyles = (colors: Palette) => StyleSheet.create({
   inlineInput: {
     flex: 1,
     backgroundColor: colors.surface,

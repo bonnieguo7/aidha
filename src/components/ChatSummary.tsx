@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { localIsoNow } from "../lib/localDatetime";
 import { fetchLatestMorningMessage, greetingFor, previewMorningMessage } from "../lib/morningCheckin";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 
 interface Summary {
   body: string;
@@ -22,6 +23,8 @@ export default function ChatSummary({
   // Open already, for someone who tapped the morning summary's notification.
   startOpen?: boolean;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const [isOpen, setIsOpen] = useState(startOpen);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -88,7 +91,7 @@ export default function ChatSummary({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderWidth: 1,

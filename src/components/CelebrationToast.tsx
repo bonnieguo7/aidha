@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useStyles } from "../lib/useTheme";
 
 export interface Celebration {
   // Changes for every celebration, so the same message twice still replays.
@@ -24,6 +25,7 @@ export default function CelebrationToast({
   celebration: Celebration | null;
   onDone: () => void;
 }) {
+  const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const appear = useRef(new Animated.Value(0)).current;
   const onDoneRef = useRef(onDone);
@@ -79,7 +81,7 @@ export default function CelebrationToast({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   wrap: {
     position: "absolute",
     left: 0,

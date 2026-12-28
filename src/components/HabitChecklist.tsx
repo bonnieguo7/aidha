@@ -1,8 +1,10 @@
 import { StyleSheet, Text, View } from "react-native";
 import HabitRowItem from "./HabitRowItem";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useStyles } from "../lib/useTheme";
 import type { HabitStatus } from "../lib/useHabits";
 import type { HabitRow } from "../types/habit";
+import { useSky } from "../lib/SkyContext";
 
 // The habits in the "What's my day?" check-in: every habit, checkable in place - the ones still to
 // do this period first, then the ones already done (still shown, so a mis-tap
@@ -20,6 +22,8 @@ export default function HabitChecklist({
   onUncheck: (habit: HabitRow) => void;
   onOpen: (habit: HabitRow) => void;
 }) {
+  const styles = useStyles(makeStyles);
+  const { sky } = useSky();
   if (statuses.length === 0) return null;
   const pending = statuses.filter((s) => !s.progress.met);
   const done = statuses.filter((s) => s.progress.met);
@@ -29,9 +33,9 @@ export default function HabitChecklist({
     <View style={styles.section}>
       <View style={styles.headerRow}>
         <View style={styles.dot} />
-        <Text style={styles.label}>Habits</Text>
+        <Text style={[styles.label, { color: sky.ink }]}>Habits</Text>
         {doneCount > 0 && (
-          <Text style={styles.count}>
+          <Text style={[styles.count, { color: sky.muted }]}>
             {doneCount} of {statuses.length} done
           </Text>
         )}
@@ -50,7 +54,7 @@ export default function HabitChecklist({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   section: {
     marginBottom: 20,
   },

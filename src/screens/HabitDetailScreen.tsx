@@ -27,9 +27,13 @@ import {
 } from "../lib/habits";
 import { addCheckin, archiveHabit, fetchHabitCheckins, removeCheckin, updateHabit } from "../lib/habitsApi";
 import { statusesFor } from "../lib/useHabits";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 import type { TasksStackParamList } from "../navigation/types";
 import type { HabitCheckin, HabitDraft, HabitRow } from "../types/habit";
+import SkyScreen from "../components/SkyScreen";
+import { useSky } from "../lib/SkyContext";
+import { skyChip } from "../lib/sky";
 
 type Props = NativeStackScreenProps<TasksStackParamList, "HabitDetail">;
 
@@ -44,6 +48,8 @@ function lookbackStart(): Date {
 // history and its settings. Tapping a day in the calendar shows the same screen
 // for that day, where it can be checked off or undone.
 export default function HabitDetailScreen({ route, navigation }: Props) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const { recordCheckin, recordCheckinRemoved, refresh: refreshAccomplishments } = useAccomplishments();
   const [habit, setHabit] = useState<HabitRow>(route.params.habit);
   const [checkins, setCheckins] = useState<HabitCheckin[] | null>(null);
@@ -52,6 +58,7 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
   // The earlier day being looked at; null for today.
   const [selected, setSelected] = useState<Date | null>(null);
   const scroll = useRef<ScrollView>(null);
+  const { sky } = useSky();
   const loadId = useRef(0);
   // Changes show at once and are written one after another: what's on screen,
   // and what the database last confirmed.
@@ -300,9 +307,9 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
     : (progress?.done ?? 0) > 0;
 
   return (
+    <SkyScreen>
     <ScrollView
       ref={scroll}
-      style={styles.container}
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
@@ -310,7 +317,7 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
     >
       <View style={styles.titleRow}>
         <TextInput
-          style={styles.title}
+          style={[styles.title, { color: sky.ink }]}
           value={titleDraft}
           onChangeText={setTitleDraft}
           onBlur={commitTitle}
@@ -320,16 +327,16 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
           returnKeyType="done"
           accessibilityLabel="Habit name"
         />
-        <Ionicons name="pencil" size={16} color={colors.accent} />
+        <Ionicons name="pencil" size={16} color={sky.ink} />
       </View>
 
       {selected && (
         <View style={styles.dayBar}>
-          <Text style={styles.dayName}>
+          <Text style={[styles.dayName, { color: sky.ink }]}>
             {selected.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
           </Text>
           <Pressable onPress={() => setSelected(null)} hitSlop={8} accessibilityRole="button">
-            <Text style={styles.backToToday}>Back to today</Text>
+            <Text style={[styles.backToToday, { color: sky.ink }]}>Back to today</Text>
           </Pressable>
         </View>
       )}
@@ -461,7 +468,7 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
 
       {checkins && (
         <>
-          <Text style={styles.sectionTitle}>History</Text>
+          <Text style={[styles.sectionTitle, { color: sky.ink }]}>History</Text>
           <HabitCalendar
             checkins={checkins}
             cadence={habit.cadence}
@@ -473,7 +480,7 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
         </>
       )}
 
-      <Text style={styles.sectionTitle}>Settings</Text>
+      <Text style={[styles.sectionTitle, { color: sky.ink }]}>Settings</Text>
       <HabitFields habit={habit} onChange={handleChange} />
 
       <Pressable onPress={handleDelete} style={styles.deleteButton} accessibilityRole="button">
@@ -481,14 +488,11 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
         <Text style={styles.deleteText}>Delete habit</Text>
       </Pressable>
     </ScrollView>
+    </SkyScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
+const makeStyles = (colors: Palette) => StyleSheet.create({
   content: {
     padding: 16,
     paddingBottom: 48,
@@ -669,6 +673,10 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   deleteButton: {
+    alignSelf: "center",
+    paddingHorizontal: 20,
+    backgroundColor: colors.surface,
+    borderRadius: radius.pill,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",

@@ -3,7 +3,8 @@ import { Platform, StyleSheet, View } from "react-native";
 import DatePickerField from "./DatePickerField";
 import PickerCard from "./PickerCard";
 import TimePickerField from "./TimePickerField";
-import { colors } from "../lib/theme";
+import { useColors } from "../lib/useTheme";
+import { useSky } from "../lib/SkyContext";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -21,6 +22,8 @@ export default function DateTimeField({
   onChange: (date: string, time: string) => void;
   minimumDate?: Date;
 }) {
+  const { period } = useSky();
+  const colors = useColors();
   if (Platform.OS !== "ios") {
     return (
       <View style={styles.fields}>
@@ -42,8 +45,8 @@ export default function DateTimeField({
         mode="datetime"
         display="inline"
         minimumDate={minimumDate}
-        themeVariant="light"
         accentColor={colors.accent}
+        themeVariant={period === "night" ? "dark" : "light"}
         onChange={(_event, selected) => {
           if (!selected) return;
           onChange(

@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useStyles } from "../lib/useTheme";
 
 // Switches between views of the same screen. The one style for that everywhere;
 // picking a value in a form uses FieldEditorUI's SegmentedControl instead.
@@ -16,6 +17,7 @@ export default function ViewSwitch<T extends string>({
   // Smaller, for a second switch under a first one.
   compact?: boolean;
 }) {
+  const styles = useStyles(makeStyles);
   return (
     <View style={styles.track} accessibilityRole="tablist">
       {options.map((option) => {
@@ -41,7 +43,7 @@ export default function ViewSwitch<T extends string>({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   track: {
     flexDirection: "row",
     backgroundColor: colors.surface,

@@ -4,8 +4,12 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
 import { fetchCompletedItems, type CompletedItem } from "../lib/fetchAccomplishments";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 import type { TasksStackParamList } from "../navigation/types";
+import SkyScreen from "../components/SkyScreen";
+import { useSky } from "../lib/SkyContext";
+import { skyChip } from "../lib/sky";
 
 type Props = NativeStackScreenProps<TasksStackParamList, "CompletedTasks">;
 
@@ -44,6 +48,8 @@ const completedTime = (item: CompletedItem) =>
 // or month, opened from the Profile screen's counts. Tapping one opens its
 // details, like the Archive does.
 export default function CompletedTasksScreen({ route, navigation }: Props) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const { start, end } = route.params;
   const [tasks, setTasks] = useState<CompletedItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -75,29 +81,30 @@ export default function CompletedTasksScreen({ route, navigation }: Props) {
     setIsRefreshing(false);
   }
 
+  const { sky } = useSky();
   const sections = useMemo(() => groupByDay(tasks ?? [], new Date()), [tasks]);
 
   if (!tasks && !error) {
     return (
-      <View style={[styles.container, styles.centered]}>
-        <ActivityIndicator color={colors.accent} />
-      </View>
+      <SkyScreen style={styles.centered}>
+        <ActivityIndicator color={sky.ink} />
+      </SkyScreen>
     );
   }
 
   return (
+    <SkyScreen>
     <SectionList
-      style={styles.container}
       contentContainerStyle={styles.content}
       sections={sections}
       keyExtractor={(item) => `${item.kind}:${item.id}`}
       stickySectionHeadersEnabled={false}
-      refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.accent} />}
+      refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={sky.ink} />}
       ListHeaderComponent={
         <>
           {error && <Text style={styles.error}>{error}</Text>}
           {tasks && tasks.length > 0 && (
-            <Text style={styles.summary}>
+            <Text style={[styles.summary, { color: sky.muted }]}>
               {tasks.length} completed
             </Text>
           )}
@@ -106,12 +113,12 @@ export default function CompletedTasksScreen({ route, navigation }: Props) {
       ListEmptyComponent={
         tasks ? (
           <View style={styles.empty}>
-            <Ionicons name="checkmark-done-outline" size={28} color={colors.textMuted} />
-            <Text style={styles.emptyText}>Nothing checked off in this period yet.</Text>
+            <Ionicons name="checkmark-done-outline" size={28} color={sky.muted} />
+            <Text style={[styles.emptyText, { color: sky.muted }]}>Nothing checked off in this period yet.</Text>
           </View>
         ) : null
       }
-      renderSectionHeader={({ section }) => <Text style={styles.sectionTitle}>{section.title}</Text>}
+      renderSectionHeader={({ section }) => <Text style={[styles.sectionTitle, { color: sky.ink }]}>{section.title}</Text>}
       renderItem={({ item, index, section }) => (
         <Pressable
           onPress={() =>
@@ -141,14 +148,11 @@ export default function CompletedTasksScreen({ route, navigation }: Props) {
         </Pressable>
       )}
     />
+    </SkyScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
+const makeStyles = (colors: Palette) => StyleSheet.create({
   centered: {
     alignItems: "center",
     justifyContent: "center",
@@ -163,6 +167,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   error: {
+    ...skyChip(colors),
     color: colors.danger,
     fontSize: type.body,
     marginBottom: 12,

@@ -20,7 +20,8 @@ import {
   type MorningMessage,
 } from "../lib/morningCheckin";
 import { ensureNotificationPermission } from "../lib/notifications";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 
 const POLL_MS = 15_000;
 
@@ -35,6 +36,8 @@ export default function MorningCheckInCard({
   // Changes when the screen is pulled to refresh.
   reloadToken: number;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const [settings, setSettings] = useState<CheckinSettings | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [written, setWritten] = useState<MorningMessage | null>(null);
@@ -255,7 +258,7 @@ export default function MorningCheckInCard({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.medium,

@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 import type { WeekRecap } from "../lib/weekRecap";
 
 const DAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
@@ -11,6 +12,8 @@ const things = (n: number) => `${n} ${n === 1 ? "thing" : "things"}`;
 
 // This week's recap: how much got done, which days, and what exactly.
 export default function WeekRecapCard({ recap, onSeeAll }: { recap: WeekRecap; onSeeAll: () => void }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const { count, lastWeek, comparison, days, wins } = recap;
   // With just one, say which it was.
   const finished = count === 1 ? (wins[0]?.days === null ? "1 task" : "1 habit") : `${count} tasks + habits`;
@@ -78,7 +81,7 @@ export default function WeekRecapCard({ recap, onSeeAll }: { recap: WeekRecap; o
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.medium,

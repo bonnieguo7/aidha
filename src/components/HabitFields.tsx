@@ -9,7 +9,8 @@ import { healthAvailable, requestHealthAccess } from "../lib/health";
 import { goalFor, goalLabel, HEALTH_METRICS, parseGoal } from "../lib/healthHabits";
 import { fetchCheckinSettings } from "../lib/morningCheckin";
 import { ensureNotificationPermission } from "../lib/notifications";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 import type { HabitCadence, HabitDraft, HealthMetric } from "../types/habit";
 
 const DEFAULT_REMINDER = "20:00";
@@ -30,6 +31,8 @@ export default function HabitFields({
   // with its own Save button.
   instant?: boolean;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const [open, setOpen] = useState<"icon" | "repeats" | "health" | "reminder" | null>(null);
   const toggle = (key: "icon" | "repeats" | "health" | "reminder") => setOpen((current) => (current === key ? null : key));
 
@@ -306,6 +309,8 @@ function Row({
   onPress: () => void;
   divided?: boolean;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   return (
     <Pressable
       onPress={onPress}
@@ -340,6 +345,8 @@ function Stepper({
   disabled: boolean;
   onPress: () => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   return (
     <Pressable
       onPress={onPress}
@@ -353,7 +360,7 @@ function Stepper({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   // The same white outlined card as the rest of the habit page.
   card: {
     backgroundColor: colors.surface,

@@ -7,7 +7,10 @@ import { useAccomplishments } from "../lib/AccomplishmentsContext";
 import { departureStamp, fetchRecentDepartures } from "../lib/departures";
 import { fetchStamps } from "../lib/fetchStamps";
 import { clockTime, VERDICT_LABEL, type Stamp } from "../lib/stamps";
-import { colors, radius, type } from "../lib/theme";
+import { palettes, radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
+import SkyScreen from "../components/SkyScreen";
+import { useSky } from "../lib/SkyContext";
 
 const RECENT_DEPARTURES = 5;
 const PAGE_MARGIN = 16;
@@ -27,6 +30,8 @@ function dayTitle(day: Date, today: Date): string {
 // The stamp album: one page per day, with a stamp for each task and habit done
 // and each time the user tapped "I left!". Blank days are just blank.
 export default function StampAlbumScreen() {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   // An Undo from the toast takes its stamp off the page, too.
   const { undoCount } = useAccomplishments();
   const today = startOfDay(new Date());
@@ -35,6 +40,7 @@ export default function StampAlbumScreen() {
   const [recent, setRecent] = useState<Stamp[]>([]);
   const [error, setError] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const { sky } = useSky();
   const loadId = useRef(0);
   const { width } = useWindowDimensions();
 
@@ -76,10 +82,10 @@ export default function StampAlbumScreen() {
   const onTime = recent.filter((s) => s.verdict !== "late").length;
 
   return (
+    <SkyScreen>
     <ScrollView
-      style={styles.container}
       contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.accent} />}
+      refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={sky.ink} />}
     >
       <View style={[styles.header, { width: pageWidth }]}>
         <Pressable
@@ -88,11 +94,11 @@ export default function StampAlbumScreen() {
           accessibilityRole="button"
           accessibilityLabel="Previous day"
         >
-          <Ionicons name="chevron-back" size={22} color={colors.accent} />
+          <Ionicons name="chevron-back" size={22} color={sky.ink} />
         </Pressable>
         <View style={styles.headerText}>
-          <Text style={styles.title}>{dayTitle(day, today)}</Text>
-          <Text style={styles.date}>
+          <Text style={[styles.title, { color: sky.ink }]}>{dayTitle(day, today)}</Text>
+          <Text style={[styles.date, { color: sky.muted }]}>
             {day.toLocaleDateString(undefined, { month: "long", day: "numeric" })}
             {stamps && stamps.length > 0 ? ` · ${stamps.length} ${stamps.length === 1 ? "stamp" : "stamps"}` : ""}
           </Text>
@@ -105,7 +111,7 @@ export default function StampAlbumScreen() {
           accessibilityLabel="Next day"
           accessibilityState={{ disabled: isToday }}
         >
-          <Ionicons name="chevron-forward" size={22} color={colors.accent} />
+          <Ionicons name="chevron-forward" size={22} color={sky.ink} />
         </Pressable>
       </View>
 
@@ -148,8 +154,8 @@ export default function StampAlbumScreen() {
 
       {recent.length > 0 && (
         <View style={[styles.summary, { width: pageWidth }]}>
-          <Ionicons name="walk-outline" size={18} color={colors.success} />
-          <Text style={styles.summaryText}>
+          <Ionicons name="walk-outline" size={18} color={sky.ink} />
+          <Text style={[styles.summaryText, { color: sky.ink }]}>
             {recent.length === 1
               ? onTime === 1
                 ? "Out the door in time on your first go"
@@ -159,14 +165,11 @@ export default function StampAlbumScreen() {
         </View>
       )}
     </ScrollView>
+    </SkyScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
+const makeStyles = (colors: Palette) => StyleSheet.create({
   content: {
     alignItems: "center",
     paddingVertical: 16,
@@ -205,10 +208,10 @@ const styles = StyleSheet.create({
   },
   page: {
     minHeight: 300,
-    backgroundColor: colors.surfaceAlt,
+    backgroundColor: palettes.day.surfaceAlt,
     borderRadius: radius.medium,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: palettes.day.border,
     padding: PAGE_PADDING,
   },
   centered: {
@@ -219,7 +222,7 @@ const styles = StyleSheet.create({
   },
   empty: {
     fontSize: type.body,
-    color: colors.textSecondary,
+    color: palettes.day.textSecondary,
     textAlign: "center",
   },
   grid: {
@@ -231,13 +234,13 @@ const styles = StyleSheet.create({
   caption: {
     fontSize: type.caption,
     fontWeight: "600",
-    color: colors.textPrimary,
+    color: palettes.day.textPrimary,
     textAlign: "center",
     marginTop: 6,
   },
   captionDetail: {
     fontSize: type.micro,
-    color: colors.textSecondary,
+    color: palettes.day.textSecondary,
     textAlign: "center",
     marginTop: 1,
   },

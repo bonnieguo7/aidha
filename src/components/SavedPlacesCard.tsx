@@ -12,7 +12,8 @@ import {
   WORK,
   type SavedPlace,
 } from "../lib/savedPlaces";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 import SavedPlaceSearch from "./SavedPlaceSearch";
 
 const ICONS: Record<string, keyof typeof Ionicons.glyphMap> = { [HOME]: "home-outline", [WORK]: "briefcase-outline" };
@@ -20,6 +21,8 @@ const ICONS: Record<string, keyof typeof Ionicons.glyphMap> = { [HOME]: "home-ou
 // Profile's saved places, so "when I get to work" or "the gym" means something.
 // Home and Work are always listed.
 export default function SavedPlacesCard() {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const [places, setPlaces] = useState<SavedPlace[] | null>(null);
   const [isLoaded, setIsLoaded] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
@@ -121,7 +124,7 @@ export default function SavedPlacesCard() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.medium,

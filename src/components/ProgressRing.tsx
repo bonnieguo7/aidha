@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useRef } from "react";
 import { Animated, StyleSheet, Text, View } from "react-native";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 
 const FILL_MS = 350;
 // Below this the label needs to be smaller to fit.
@@ -21,6 +22,8 @@ export default function ProgressRing({
   size: number;
   stroke?: number;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const target = Math.min(Math.max(value, 0), 1);
   const progress = useRef(new Animated.Value(target)).current;
   useEffect(() => {
@@ -60,7 +63,7 @@ export default function ProgressRing({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   circle: {
     position: "absolute",
     top: 0,

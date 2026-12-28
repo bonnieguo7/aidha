@@ -1,9 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, Text } from "react-native";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 
 // Opens the form for adding a task or event by hand (see openManualForm).
 export default function AddButton({ onPress, day }: { onPress: () => void; day?: string }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   return (
     <Pressable
       onPress={onPress}
@@ -20,7 +23,7 @@ export default function AddButton({ onPress, day }: { onPress: () => void; day?:
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   button: {
     minHeight: 32,
     flexDirection: "row",

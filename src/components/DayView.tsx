@@ -6,9 +6,12 @@ import { getDayBounds } from "../lib/dayLayout";
 import { withoutDuplicates } from "../lib/externalEvents";
 import { useExternalEvents } from "../lib/useExternalEvents";
 import { supabase } from "../lib/supabase";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useStyles } from "../lib/useTheme";
 import type { TaskRow } from "../types/task";
 import DayTimeline from "./DayTimeline";
+import { useSky } from "../lib/SkyContext";
+import { skyChip } from "../lib/sky";
 
 function startOfToday(): Date {
   return getDayBounds(new Date()).start;
@@ -49,12 +52,14 @@ export default function DayView({
   onDateChange?: (date: Date) => void;
   initialDate?: Date;
 }) {
+  const styles = useStyles(makeStyles);
   const [date, setDate] = useState(() => (initialDate ? getDayBounds(initialDate).start : startOfToday()));
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   useEffect(() => onDateChange?.(date), [date, onDateChange]);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { sky } = useSky();
   // Tapping through days quickly fires overlapping requests; only the latest
   // one's result may land, or a slow earlier day could overwrite a later one.
   const latestRequest = useRef(0);
@@ -123,16 +128,16 @@ export default function DayView({
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <Pressable onPress={() => shiftDay(-1)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Previous day">
-            <Ionicons name="chevron-back" size={22} color={colors.textSecondary} />
+            <Ionicons name="chevron-back" size={22} color={sky.ink} />
           </Pressable>
         </View>
 
         <View style={styles.headerCenter}>
-          <Text style={styles.dateLabel}>
+          <Text style={[styles.dateLabel, { color: sky.muted }]}>
             {date.toLocaleDateString(undefined, { month: "long", day: "numeric" }).toUpperCase()}
           </Text>
-          <Text style={styles.title}>{dayTitle(date, today)}</Text>
-          <Text style={styles.summary}>{isLoaded ? summarize(tasks, external.length) : " "}</Text>
+          <Text style={[styles.title, { color: sky.ink }]}>{dayTitle(date, today)}</Text>
+          <Text style={[styles.summary, { color: sky.muted }]}>{isLoaded ? summarize(tasks, external.length) : " "}</Text>
         </View>
 
         <View style={styles.headerRight}>
@@ -142,7 +147,7 @@ export default function DayView({
             </Pressable>
           )}
           <Pressable onPress={() => shiftDay(1)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Next day">
-            <Ionicons name="chevron-forward" size={22} color={colors.textSecondary} />
+            <Ionicons name="chevron-forward" size={22} color={sky.ink} />
           </Pressable>
         </View>
       </View>
@@ -150,6 +155,7 @@ export default function DayView({
       {error && <Text style={styles.error}>{error}</Text>}
 
       {isLoaded ? (
+        <View style={styles.timeline}>
         <DayTimeline
           date={date}
           tasks={tasks}
@@ -159,16 +165,17 @@ export default function DayView({
           onRefresh={handleRefresh}
           onOpenTask={onOpenTask}
         />
+        </View>
       ) : (
         <View style={styles.centered}>
-          <ActivityIndicator color={colors.accent} />
+          <ActivityIndicator color={sky.ink} />
         </View>
       )}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   container: {
     flex: 1,
   },
@@ -213,6 +220,14 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginTop: 2,
   },
+  // The grid's lines and hours need a plain page under them.
+  timeline: {
+    flex: 1,
+    backgroundColor: colors.background,
+    borderTopLeftRadius: radius.large,
+    borderTopRightRadius: radius.large,
+    overflow: "hidden",
+  },
   todayPill: {
     backgroundColor: colors.accentSoft,
     borderRadius: radius.pill,
@@ -225,9 +240,10 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   error: {
+    ...skyChip(colors),
     color: colors.danger,
-    paddingHorizontal: 16,
-    paddingBottom: 8,
+    marginHorizontal: 16,
+    marginBottom: 8,
   },
   centered: {
     flex: 1,

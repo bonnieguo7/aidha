@@ -31,7 +31,8 @@ import { cancelNotification } from "../lib/notifications";
 import { refreshLeavingNotification, updateDepartureForTask } from "../lib/scheduleDeparture";
 import { supabase } from "../lib/supabase";
 import { syncDueNotification } from "../lib/syncDueNotification";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 import ArrivalReminder from "../components/ArrivalReminder";
 import DateTimeField from "../components/DateTimeField";
 import { DurationPicker, EditorActions, SegmentedControl, WeekdayPicker } from "../components/FieldEditorUI";
@@ -50,6 +51,9 @@ import type {
   TaskType,
   TravelMode,
 } from "../types/task";
+import SkyScreen from "../components/SkyScreen";
+import { useSky } from "../lib/SkyContext";
+import { skyChip } from "../lib/sky";
 
 type Props = NativeStackScreenProps<TasksStackParamList, "EditTask">;
 
@@ -174,7 +178,7 @@ function describeChange(before: TaskRow, after: TaskRow): string | null {
 function FieldRow({
   icon,
   iconBackground,
-  iconColor = colors.textSecondary,
+  iconColor,
   label,
   value,
   valueColor,
@@ -202,6 +206,8 @@ function FieldRow({
   details?: string[];
   children?: React.ReactNode;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   return (
     <View style={[styles.fieldRow, bordered && styles.fieldRowBorder]}>
       <Pressable
@@ -212,7 +218,7 @@ function FieldRow({
         accessibilityState={children && !readOnly ? { expanded } : undefined}
       >
         <View style={[styles.fieldIcon, iconBackground ? { backgroundColor: iconBackground } : null]}>
-          <Ionicons name={icon} size={16} color={iconColor} />
+          <Ionicons name={icon} size={16} color={iconColor ?? colors.textSecondary} />
         </View>
         <View style={styles.fieldRowText}>
           <Text style={styles.fieldRowLabel}>{label}</Text>
@@ -239,6 +245,7 @@ function FieldRow({
 }
 
 function AskBubble({ role, children }: { role: "user" | "assistant"; children: string }) {
+  const styles = useStyles(makeStyles);
   return (
     <View style={[styles.askBubble, role === "user" ? styles.askBubbleUser : styles.askBubbleAssistant]}>
       <Text style={role === "user" ? styles.askBubbleTextUser : styles.askBubbleTextAssistant}>{children}</Text>
@@ -256,6 +263,8 @@ export default function EditTaskScreen(props: Props) {
 }
 
 function EditTaskScreenContent({ route, navigation }: Props) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const [taskData, setTaskData] = useState<TaskRow>(route.params.task);
   // Which tap-to-open editors are open: "when" (date & time) and "duration"
   // (a custom length). Everything else edits in place.
@@ -266,6 +275,7 @@ function EditTaskScreenContent({ route, navigation }: Props) {
   const [isDeleting, setIsDeleting] = useState(false);
   const [isSettingUpDeparture, setIsSettingUpDeparture] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { sky } = useSky();
 
   // Opened from a calendar event: nothing is saved until the first change, which
   // creates Aidha's copy. Every save goes through savedRow() for that reason.
@@ -364,7 +374,7 @@ function EditTaskScreenContent({ route, navigation }: Props) {
       headerRight: () => (
         <View style={styles.headerActions}>
           {saveStatus !== "idle" && (
-            <Text style={styles.saveStatus}>{saveStatus === "saving" ? "Saving…" : "Saved"}</Text>
+            <Text style={[styles.saveStatus, { color: sky.muted }]}>{saveStatus === "saving" ? "Saving…" : "Saved"}</Text>
           )}
           <Pressable
             onPress={handleDelete}
@@ -374,16 +384,16 @@ function EditTaskScreenContent({ route, navigation }: Props) {
             accessibilityLabel={taskData.external_event_id ? "Remove from Aidha" : "Delete"}
           >
             {isDeleting ? (
-              <ActivityIndicator size="small" color={colors.danger} />
+              <ActivityIndicator size="small" color={sky.ink} />
             ) : (
-              <Ionicons name="trash-outline" size={20} color={colors.danger} />
+              <Ionicons name="trash-outline" size={20} color={sky.ink} />
             )}
           </Pressable>
         </View>
       ),
       // eslint-disable-next-line react-hooks/exhaustive-deps
     });
-  }, [navigation, isDeleting, taskData.id, taskData.title, taskData.type, saveStatus]);
+  }, [navigation, isDeleting, taskData.id, taskData.title, taskData.type, saveStatus, sky]);
 
   function toggleField(key: string) {
     setExpanded((prev) => {
@@ -845,15 +855,16 @@ function EditTaskScreenContent({ route, navigation }: Props) {
   const busy = (key: string) => savingField === key;
 
   return (
+    <SkyScreen>
     <KeyboardAvoidingView
-      style={styles.container}
+      style={styles.flex}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
     >
       {/* The title and any error stay put above both pages. */}
       <View style={styles.header}>
         <TextInput
-          style={styles.titleInput}
+          style={[styles.titleInput, { color: sky.ink }]}
           value={titleDraft}
           onChangeText={setTitleDraft}
           onFocus={() => setFocusedField("title")}
@@ -870,11 +881,11 @@ function EditTaskScreenContent({ route, navigation }: Props) {
         {error && <Text style={styles.error}>{error}</Text>}
         {fromCalendar && (
           <View style={styles.sourceRow}>
-            <Text style={styles.sourceText} numberOfLines={2}>
+            <Text style={[styles.sourceText, { color: sky.muted }]} numberOfLines={2}>
               From your {fromCalendar.calendarTitle} calendar. Changes are saved in Aidha only.
             </Text>
             <Pressable onPress={() => openExternalEvent(fromCalendar)} hitSlop={8} accessibilityRole="button">
-              <Text style={styles.sourceLink}>Open</Text>
+              <Text style={[styles.sourceLink, { color: sky.ink }]}>Open</Text>
             </Pressable>
           </View>
         )}
@@ -901,7 +912,7 @@ function EditTaskScreenContent({ route, navigation }: Props) {
                     />
                   </View>
 
-                  <Text style={styles.sectionLabel}>When</Text>
+                  <Text style={[styles.sectionLabel, { color: sky.ink }]}>When</Text>
                   <View style={styles.card}>
                     <FieldRow
                       icon={hasDate ? "calendar-outline" : "alarm-outline"}
@@ -1019,7 +1030,7 @@ function EditTaskScreenContent({ route, navigation }: Props) {
                     </FieldRow>
                   </View>
 
-                  <Text style={styles.sectionLabel}>Where</Text>
+                  <Text style={[styles.sectionLabel, { color: sky.ink }]}>Where</Text>
                   <View style={styles.card}>
                     <View style={[styles.locationRow, (taskData.resolved_address || taskData.leaving_by || taskData.leaving_by_error || taskData.location_raw_text) && styles.rowBorder]}>
                       <View style={styles.fieldIcon}>
@@ -1130,7 +1141,7 @@ function EditTaskScreenContent({ route, navigation }: Props) {
                   {/* Null for an event, which has no priority. */}
                   {priorityValue && (
                     <>
-                      <Text style={styles.sectionLabel}>Priority</Text>
+                      <Text style={[styles.sectionLabel, { color: sky.ink }]}>Priority</Text>
                       <SegmentedControl
                         options={[
                           { label: "Low", value: "low" as Priority },
@@ -1143,8 +1154,8 @@ function EditTaskScreenContent({ route, navigation }: Props) {
                     </>
                   )}
 
-                  <Text style={styles.sectionLabel}>Ask AI</Text>
-                  <Text style={styles.askHint}>Describe a change in your own words, like "move it to Friday at 3".</Text>
+                  <Text style={[styles.sectionLabel, { color: sky.ink }]}>Ask AI</Text>
+                  <Text style={[styles.askHint, { color: sky.muted }]}>Describe a change in your own words, like "move it to Friday at 3".</Text>
                   {askMessages.map((message, index) => (
                     <AskBubble key={index} role={message.role}>
                       {message.content}
@@ -1205,10 +1216,11 @@ function EditTaskScreenContent({ route, navigation }: Props) {
         />
       )}
     </KeyboardAvoidingView>
+    </SkyScreen>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   sourceRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -1221,13 +1233,10 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   sourceLink: {
+    textDecorationLine: "underline",
     fontSize: type.caption,
     fontWeight: "600",
     color: colors.accent,
-  },
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
   },
   content: {
     padding: 16,
@@ -1373,6 +1382,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   error: {
+    ...skyChip(colors),
     color: colors.danger,
     marginTop: 12,
   },

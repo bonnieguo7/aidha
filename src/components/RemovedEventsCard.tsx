@@ -3,11 +3,14 @@ import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { fetchHiddenEvents, restoreHiddenEvent, type RemovedEvent } from "../lib/hiddenEvents";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 
 // Calendar events removed from Aidha, to bring any of them back. Only there
 // once something has been removed.
 export default function RemovedEventsCard() {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const [events, setEvents] = useState<RemovedEvent[]>([]);
   const [isOpen, setIsOpen] = useState(false);
 
@@ -63,7 +66,7 @@ export default function RemovedEventsCard() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.medium,

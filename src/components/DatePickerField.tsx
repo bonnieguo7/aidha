@@ -1,7 +1,10 @@
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Platform, Pressable, StyleSheet, Text } from "react-native";
 import PickerCard from "./PickerCard";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
+import type { Palette } from "../lib/theme";
+import { useSky } from "../lib/SkyContext";
 
 function pad(n: number): string {
   return n.toString().padStart(2, "0");
@@ -33,6 +36,9 @@ export default function DatePickerField({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const { period } = useSky();
+  const colors = useColors();
+  const datePickerFieldStyles = useStyles(makeDatePickerFieldStyles);
   const dateValue = dateStringToDate(value);
 
   if (Platform.OS === "android") {
@@ -63,8 +69,8 @@ export default function DatePickerField({
         value={dateValue}
         mode="date"
         display="inline"
-        themeVariant="light"
         accentColor={colors.accent}
+        themeVariant={period === "night" ? "dark" : "light"}
         onChange={(_event, selected) => {
           if (selected) onChange(dateToDateString(selected));
         }}
@@ -73,7 +79,7 @@ export default function DatePickerField({
   );
 }
 
-const datePickerFieldStyles = StyleSheet.create({
+const makeDatePickerFieldStyles = (colors: Palette) => StyleSheet.create({
   androidTrigger: {
     backgroundColor: colors.surface,
     borderWidth: 1,

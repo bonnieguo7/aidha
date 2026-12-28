@@ -47,7 +47,8 @@ import { fetchSavedPlaces, findSavedPlace, savedPlaceLabel, type SavedPlace } fr
 import { updateDepartureForTask } from "../lib/scheduleDeparture";
 import { supabase } from "../lib/supabase";
 import { syncDueNotification } from "../lib/syncDueNotification";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 import type { ConversationTurn, EditTaskResponse, ParsedTask, ParseTaskResponse, TaskRow } from "../types/task";
 import ArrivalReminder from "../components/ArrivalReminder";
 import ChangesCard from "../components/ChangesCard";
@@ -56,6 +57,9 @@ import CheckInPanel from "../components/CheckInPanel";
 import TaskCard from "../components/TaskCard";
 import PendingTaskFields from "../components/PendingTaskFields";
 import PlaceMatchPicker from "../components/PlaceMatchPicker";
+import SkyScreen from "../components/SkyScreen";
+import { useSky } from "../lib/SkyContext";
+import { skyChip } from "../lib/sky";
 
 const OPENING_QUESTION = "What's on your mind?";
 const CONFIRMATION_MESSAGE = "Got it, here's what I've got:";
@@ -65,12 +69,15 @@ const CONFIRMATION_MESSAGE = "Got it, here's what I've got:";
 type PlaceChoice = { matches: PlaceMatch[]; selected: number };
 
 function AssistantBubble({ children }: { children: React.ReactNode }) {
+  const styles = useStyles(makeStyles);
   return (
     <View style={[styles.bubble, styles.bubbleAssistant]}>{children}</View>
   );
 }
 
 export default function NewTaskScreen() {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const { session } = useAuth();
   // This tab sits beside the Today/Tasks stacks rather than inside one, so
   // reaching a task's detail screen is a cross-navigator call (see openSavedTask).
@@ -111,6 +118,7 @@ export default function NewTaskScreen() {
     selected: -1,
   });
   const [error, setError] = useState<string | null>(null);
+  const { sky } = useSky();
   // Likely answers the model offered for its latest question, shown as
   // tappable buttons above the input bar. Purely a shortcut - the text field
   // is always available for a different answer.
@@ -611,14 +619,14 @@ export default function NewTaskScreen() {
       headerRight: canClear
         ? () => (
             <Pressable onPress={confirmClearChat} hitSlop={8} style={styles.clearButton} accessibilityRole="button">
-              <Text style={styles.clearText}>Clear chat</Text>
+              <Text style={[styles.clearText, { color: sky.ink }]}>Clear chat</Text>
             </Pressable>
           )
         : undefined,
     });
     // confirmClearChat only uses setters and refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [navigation, canClear, isManual]);
+  }, [navigation, canClear, isManual, sky]);
 
   // What the request in progress began with, or null if there's none.
   function openRequest(now: Date): string | null {
@@ -809,8 +817,9 @@ export default function NewTaskScreen() {
 
   if (isManual) {
     return (
-      <KeyboardAvoidingView
-        style={styles.container}
+      <SkyScreen>
+    <KeyboardAvoidingView
+        style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
       >
@@ -855,12 +864,14 @@ export default function NewTaskScreen() {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+    </SkyScreen>
     );
   }
 
   return (
+    <SkyScreen>
     <KeyboardAvoidingView
-      style={styles.container}
+      style={styles.flex}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
     >
@@ -898,7 +909,7 @@ export default function NewTaskScreen() {
             }
           >
             {startsSitting(index) && (
-              <Text style={styles.stamp}>{stampLabel(message.at, now)}</Text>
+              <Text style={[styles.stamp, { color: sky.muted }]}>{stampLabel(message.at, now)}</Text>
             )}
             {bubble(message)}
           </View>
@@ -978,7 +989,7 @@ export default function NewTaskScreen() {
             {batch.length > 1 && (
               <View style={styles.pager}>
                 {pageArrow("chevron-back", focus - 1, "Previous")}
-                <Text style={styles.pagerText} accessibilityLiveRegion="polite">
+                <Text style={[styles.pagerText, { color: sky.ink }]} accessibilityLiveRegion="polite">
                   {focus + 1} of {batch.length}
                 </Text>
                 {pageArrow("chevron-forward", focus + 1, "Next")}
@@ -1162,19 +1173,17 @@ export default function NewTaskScreen() {
         </View>
       )}
     </KeyboardAvoidingView>
+    </SkyScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
+const makeStyles = (colors: Palette) => StyleSheet.create({
+  flex: {
     flex: 1,
-    backgroundColor: colors.background,
   },
   pinned: {
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
   },
   chatContent: {
     padding: 16,
@@ -1188,6 +1197,8 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: 16,
     marginBottom: 8,
+    backgroundColor: colors.surface,
+    borderRadius: radius.pill,
   },
   clearButton: {
     paddingHorizontal: 16,
@@ -1277,6 +1288,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   error: {
+    ...skyChip(colors),
     color: colors.danger,
     marginTop: 8,
   },
@@ -1378,8 +1390,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     alignSelf: "flex-start",
     gap: 6,
-    paddingVertical: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
     marginBottom: 10,
+    backgroundColor: colors.surface,
+    borderRadius: radius.pill,
   },
   habitHintText: {
     color: colors.textSecondary,

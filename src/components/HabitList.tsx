@@ -5,9 +5,13 @@ import HabitBarItem from "./HabitBarItem";
 import { habitColorsFor } from "../lib/habitLook";
 import { periodPhrase } from "../lib/habits";
 import { summarizeHabits } from "../lib/habitSummary";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 import { useHabits } from "../lib/useHabits";
 import type { HabitRow } from "../types/habit";
+import { useSky } from "../lib/SkyContext";
+import { skyChip } from "../lib/sky";
+import { habitPalettes } from "../lib/theme";
 
 // The Habits tab: a progress bar for every habit, done-for-now ones included,
 // under a button for starting a new one. Each can be checked off here or opened.
@@ -19,10 +23,16 @@ export default function HabitList({
   onSelectHabit: (habit: HabitRow) => void;
   onNewHabit: () => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   // Finishing one lights its trophy, which is celebration enough without a stamp.
   const { statuses, isLoading, error, reload, checkIn, uncheck, busyIds } = useHabits({ stamp: false });
-  const habitColors = habitColorsFor(statuses.map((s) => s.habit.id));
+  const habitColors = habitColorsFor(
+    statuses.map((s) => s.habit.id),
+    habitPalettes[useSky().period]
+  );
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const { sky } = useSky();
 
   async function handleRefresh() {
     setIsRefreshing(true);
@@ -38,7 +48,7 @@ export default function HabitList({
   if (isLoading) {
     return (
       <View style={styles.centered}>
-        <ActivityIndicator color={colors.accent} />
+        <ActivityIndicator color={sky.ink} />
       </View>
     );
   }
@@ -47,7 +57,7 @@ export default function HabitList({
     <ScrollView
       style={styles.list}
       contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.accent} />}
+      refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={sky.ink} />}
     >
       {error && <Text style={styles.error}>{error}</Text>}
       {statuses.length > 0 && (
@@ -55,8 +65,8 @@ export default function HabitList({
           <View style={styles.headerRow}>
             <View style={styles.counts}>
               {summarizeHabits(statuses).map(({ cadence, done, total, headline }) => (
-                <Text key={cadence} style={styles.count} accessibilityLabel={headline}>
-                  <Text style={styles.countNumber}>
+                <Text key={cadence} style={[styles.count, { color: sky.muted }]} accessibilityLabel={headline}>
+                  <Text style={[styles.countNumber, { color: sky.ink }]}>
                     {done}/{total}
                   </Text>{" "}
                   {periodPhrase(cadence)}
@@ -81,14 +91,14 @@ export default function HabitList({
               />
             ))}
           </View>
-          <Text style={styles.hint}>Tap a circle to check in, or hold it to undo. Tap a habit to see more.</Text>
+          <Text style={[styles.hint, { color: sky.muted }]}>Tap a circle to check in, or hold it to undo. Tap a habit to see more.</Text>
         </>
       )}
       {statuses.length === 0 && !error && (
         <View style={styles.empty}>
-          <Ionicons name="flame-outline" size={28} color={colors.textMuted} />
-          <Text style={styles.emptyTitle}>No habits yet</Text>
-          <Text style={styles.emptyText}>
+          <Ionicons name="flame-outline" size={28} color={sky.muted} />
+          <Text style={[styles.emptyTitle, { color: sky.ink }]}>No habits yet</Text>
+          <Text style={[styles.emptyText, { color: sky.muted }]}>
             Pick from popular ones like sleep, water and exercise, or make your own.
           </Text>
           <Pressable onPress={onNewHabit} style={[styles.newButton, styles.emptyButton]} accessibilityRole="button">
@@ -101,7 +111,7 @@ export default function HabitList({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   list: {
     flex: 1,
   },
@@ -166,6 +176,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
   },
   error: {
+    ...skyChip(colors),
     color: colors.danger,
     fontSize: type.body,
     marginBottom: 12,

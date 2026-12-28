@@ -4,7 +4,8 @@ import CompleteCircle from "./CompleteCircle";
 import EventIcon from "./EventIcon";
 import { timeLabel, tripDay, tripLabel, type ExternalEvent } from "../lib/externalEvents";
 import { removeEventFromAidha } from "../lib/hiddenEvents";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 import { useCompleteAnimation } from "../lib/useCompleteAnimation";
 import { useOpenCalendarEvent } from "../lib/useOpenCalendarEvent";
 import type { TaskRow } from "../types/task";
@@ -38,6 +39,8 @@ export function TaskAgendaRow({
   onToggle: () => Promise<boolean>;
   onDelete: () => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const { animatedStyle, playComplete, isCompleting } = useCompleteAnimation();
   return (
     <Animated.View style={[styles.row, !isFirst && styles.divider, animatedStyle]}>
@@ -108,6 +111,7 @@ export function ExternalAgendaRow({
   isOver?: boolean;
   compact?: boolean;
 }) {
+  const styles = useStyles(makeStyles);
   const openEvent = useOpenCalendarEvent();
   const time = timeLabel(event, day);
   const about = [event.location, event.calendarTitle].filter(Boolean).join(" · ");
@@ -148,7 +152,7 @@ export function ExternalAgendaRow({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",

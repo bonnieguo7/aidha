@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { colors, type } from "../lib/theme";
+import { type, type Palette } from "../lib/theme";
+import { useStyles } from "../lib/useTheme";
 
 export interface Bar {
   key: string;
@@ -27,6 +28,7 @@ export default function BarChart({
   selectedIndex: number;
   onSelect: (index: number) => void;
 }) {
+  const styles = useStyles(makeStyles);
   const max = Math.max(1, ...bars.map((b) => b.value));
 
   return (
@@ -69,7 +71,7 @@ export default function BarChart({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   plot: {
     flexDirection: "row",
     alignItems: "flex-end",

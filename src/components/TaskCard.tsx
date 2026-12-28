@@ -3,7 +3,8 @@ import { StyleSheet, Text, View } from "react-native";
 import { formatDuration } from "../lib/duration";
 import { notesPreview } from "../lib/notes";
 import { effectivePriority, PRIORITY_LABELS } from "../lib/priority";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 import type { ClarificationField, ParsedTask } from "../types/task";
 
 function formatDatetime(iso: string | null): string {
@@ -29,6 +30,8 @@ interface RowProps {
 }
 
 function Row({ icon, text, flagged }: RowProps) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   return (
     <View style={styles.row}>
       <Ionicons
@@ -44,6 +47,7 @@ function Row({ icon, text, flagged }: RowProps) {
 }
 
 export default function TaskCard({ task }: { task: ParsedTask }) {
+  const styles = useStyles(makeStyles);
   const flags = task.needs_clarification ?? [];
   const isFlagged = (field: ClarificationField) => flags.includes(field);
 
@@ -100,7 +104,7 @@ export default function TaskCard({ task }: { task: ParsedTask }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.medium,

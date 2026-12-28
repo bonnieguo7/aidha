@@ -1,9 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
-import { createNavigationContainerRef, NavigationContainer } from "@react-navigation/native";
+import { createNavigationContainerRef, DefaultTheme, NavigationContainer } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import * as Notifications from "expo-notifications";
-import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, AppState, StyleSheet, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -11,7 +10,9 @@ import { AccomplishmentsProvider } from "./src/lib/AccomplishmentsContext";
 import { AuthProvider, useAuth } from "./src/lib/AuthContext";
 import { syncArrivals } from "./src/lib/arrivals";
 import { syncFence } from "./src/lib/departureFence";
-import { colors } from "./src/lib/theme";
+import SkyScreen from "./src/components/SkyScreen";
+import { SkyProvider, useSky } from "./src/lib/SkyContext";
+import { palettes } from "./src/lib/theme";
 import { useNudgeTaps } from "./src/lib/useNudgeTaps";
 import ArchiveScreen from "./src/screens/ArchiveScreen";
 import AuthScreen from "./src/screens/AuthScreen";
@@ -54,26 +55,40 @@ const TAB_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
   Profile: "person-outline",
 };
 
-const screenOptions = {
-  headerStyle: { backgroundColor: colors.surface },
-  headerTintColor: colors.textPrimary,
-};
+// Headers take the top of the sky, so they run straight into the screen below.
+function useScreenOptions() {
+  const { sky } = useSky();
+  return {
+    headerStyle: { backgroundColor: sky.top },
+    headerTintColor: sky.ink,
+    headerShadowVisible: false,
+    // Seen for a moment while one screen slides over another.
+    contentStyle: { backgroundColor: sky.mid },
+  };
+}
 
-const tabScreenOptions = ({ route }: { route: { name: string } }) => ({
-  ...screenOptions,
-  tabBarActiveTintColor: colors.accent,
-  tabBarInactiveTintColor: colors.textMuted,
-  tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
-  tabBarIcon: ({ color, size }: { color: string; size: number }) => (
-    <Ionicons name={TAB_ICONS[route.name] ?? "ellipse-outline"} size={size} color={color} />
-  ),
-});
+// The tab bar takes the colour of the clouds that reach down to it.
+function useTabScreenOptions() {
+  const { sky } = useSky();
+  const header = useScreenOptions();
+  return ({ route }: { route: { name: string } }) => ({
+    ...header,
+    sceneStyle: { backgroundColor: sky.mid },
+    tabBarActiveTintColor: sky.tabActive,
+    tabBarInactiveTintColor: sky.tabInactive,
+    tabBarStyle: { backgroundColor: sky.cloud, borderTopWidth: 0 },
+    tabBarIcon: ({ color, size }: { color: string; size: number }) => (
+      <Ionicons name={TAB_ICONS[route.name] ?? "ellipse-outline"} size={size} color={color} />
+    ),
+  });
+}
 
 const Tab = createBottomTabNavigator();
 const TodayStack = createNativeStackNavigator<TasksStackParamList>();
 const TaskListStack = createNativeStackNavigator<TasksStackParamList>();
 
 function TodayStackNavigator() {
+  const screenOptions = useScreenOptions();
   return (
     <TodayStack.Navigator screenOptions={screenOptions}>
       {/* TodayScreen renders its own header (avatar, name, calendar and profile buttons), so the
@@ -89,6 +104,7 @@ function TodayStackNavigator() {
 }
 
 function TaskListStackNavigator() {
+  const screenOptions = useScreenOptions();
   return (
     <TaskListStack.Navigator screenOptions={screenOptions}>
       <TaskListStack.Screen name="TaskList" component={TaskListScreen} options={{ title: "Schedule" }} />
@@ -103,6 +119,7 @@ function TaskListStackNavigator() {
 const HabitsStack = createNativeStackNavigator<TasksStackParamList>();
 
 function HabitsStackNavigator() {
+  const screenOptions = useScreenOptions();
   return (
     <HabitsStack.Navigator screenOptions={screenOptions}>
       <HabitsStack.Screen name="HabitsHome" component={HabitsScreen} options={{ title: "Habits" }} />
@@ -115,6 +132,7 @@ function HabitsStackNavigator() {
 const ProfileStack = createNativeStackNavigator<TasksStackParamList>();
 
 function ProfileStackNavigator() {
+  const screenOptions = useScreenOptions();
   return (
     <ProfileStack.Navigator screenOptions={screenOptions}>
       <ProfileStack.Screen name="ProfileHome" component={ProfileScreen} options={{ title: "Profile" }} />
@@ -135,6 +153,8 @@ const navigationRef = createNavigationContainerRef();
 
 function AppNavigator() {
   const { session, isLoading } = useAuth();
+  const { sky, period } = useSky();
+  const tabScreenOptions = useTabScreenOptions();
   const [isNavigationReady, setNavigationReady] = useState(false);
   // The account that just finished the welcome, without waiting for it to save.
   const [welcomedId, setWelcomedId] = useState<string | null>(null);
@@ -159,9 +179,9 @@ function AppNavigator() {
 
   if (isLoading) {
     return (
-      <View style={styles.centered}>
-        <ActivityIndicator color={colors.accent} />
-      </View>
+      <SkyScreen style={styles.centered}>
+        <ActivityIndicator color={sky.ink} />
+      </SkyScreen>
     );
   }
 
@@ -183,7 +203,16 @@ function AppNavigator() {
   return (
     <AccomplishmentsProvider>
     <HabitTimerSweep />
-    <NavigationContainer ref={navigationRef} onReady={() => setNavigationReady(true)}>
+    <NavigationContainer
+      ref={navigationRef}
+      onReady={() => setNavigationReady(true)}
+      // `dark` also turns the system's own header glass dark.
+      theme={{
+        ...DefaultTheme,
+        dark: sky.isDark,
+        colors: { ...DefaultTheme.colors, primary: palettes[period].accent, background: sky.mid, card: sky.top, text: sky.ink },
+      }}
+    >
       <Tab.Navigator initialRouteName="Today" screenOptions={tabScreenOptions}>
         <Tab.Screen name="Today" component={TodayStackNavigator} options={{ headerShown: false }} />
         {/* Holds tasks and events; the route keeps its old name. */}
@@ -201,8 +230,9 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <AppNavigator />
-        <StatusBar style="auto" />
+        <SkyProvider>
+          <AppNavigator />
+        </SkyProvider>
       </AuthProvider>
     </SafeAreaProvider>
   );
@@ -210,9 +240,7 @@ export default function App() {
 
 const styles = StyleSheet.create({
   centered: {
-    flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: colors.background,
   },
 });

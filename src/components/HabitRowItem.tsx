@@ -2,7 +2,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { amountLabel } from "../lib/habitAmount";
 import { cadenceLabel, MAX_TARGET, progressLabel, streakLabel } from "../lib/habits";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 import type { HabitStatus } from "../lib/useHabits";
 
 // One habit: a check-in button, its name, this period's progress and its
@@ -23,6 +24,8 @@ export default function HabitRowItem({
   onUncheck: () => void;
   onPress: () => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const { habit, progress, amount } = status;
   const canUndo = progress.done > 0;
   const details = [
@@ -79,7 +82,7 @@ export default function HabitRowItem({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",

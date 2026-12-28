@@ -1,7 +1,7 @@
 import glyphs from "@expo/vector-icons/build/vendor/react-native-vector-icons/glyphmaps/MaterialCommunityIcons.json";
 import { automaticIcon, habitColorsFor, habitIcon, ICON_CHOICES } from "../habitLook";
 import { HABIT_SUGGESTIONS } from "../habitSuggestions";
-import { habitColors } from "../theme";
+import { habitPalettes } from "../theme";
 
 describe("habitIcon", () => {
   it.each([
@@ -27,6 +27,8 @@ describe("habitIcon", () => {
     }
   });
 });
+
+const habitColors = habitPalettes.day;
 
 describe("habitColorsFor", () => {
   const ids = Array.from({ length: 14 }, (_, i) => `habit-${i}`);

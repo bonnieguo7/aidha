@@ -15,10 +15,14 @@ import { monthlyCounts, startOfWeek, weeklyCounts, type PeriodCount } from "../l
 import { useAuth } from "../lib/AuthContext";
 import { confirmSignOut } from "../lib/confirmDelete";
 import { countUndatedCompletions, fetchCompletedItems, fetchCompletionTimes } from "../lib/fetchAccomplishments";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 import { weekRecap, type WeekRecap } from "../lib/weekRecap";
 import WelcomeScreen from "./WelcomeScreen";
 import type { TasksStackParamList } from "../navigation/types";
+import SkyScreen from "../components/SkyScreen";
+import { useSky } from "../lib/SkyContext";
+import { skyChip } from "../lib/sky";
 
 type Props = NativeStackScreenProps<TasksStackParamList, "ProfileHome">;
 
@@ -49,6 +53,8 @@ function monthName(month: PeriodCount, isCurrent: boolean): string {
 // check-ins they've made each week and each month. Events aren't counted - they archive themselves once their time
 // passes, so there's no telling whether the user actually went.
 export default function ProfileScreen({ navigation }: Props) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const { session, signOut } = useAuth();
   const [history, setHistory] = useState<History | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -105,6 +111,7 @@ export default function ProfileScreen({ navigation }: Props) {
   const email = session?.user.email ?? "";
 
   const [previewWelcome, setPreviewWelcome] = useState(false);
+  const { sky } = useSky();
 
   async function handleSignOut() {
     if (await confirmSignOut()) signOut();
@@ -119,13 +126,13 @@ export default function ProfileScreen({ navigation }: Props) {
   }
 
   return (
+    <SkyScreen>
     <ScrollView
-      style={styles.container}
       contentContainerStyle={styles.content}
       // For naming a new place, near the bottom.
       automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled"
-      refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.accent} />}
+      refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={sky.ink} />}
     >
       <View style={styles.identity}>
         <View style={styles.avatar}>
@@ -139,7 +146,7 @@ export default function ProfileScreen({ navigation }: Props) {
         </View>
       </View>
 
-      <Text style={styles.sectionTitle}>Your week</Text>
+      <Text style={[styles.sectionTitle, { color: sky.ink }]}>Your week</Text>
 
       {error && (
         <Pressable onPress={handleRefresh} accessibilityRole="button">
@@ -150,7 +157,7 @@ export default function ProfileScreen({ navigation }: Props) {
       {!history ? (
         !error && (
           <View style={styles.loading}>
-            <ActivityIndicator color={colors.accent} />
+            <ActivityIndicator color={sky.ink} />
           </View>
         )
       ) : (
@@ -188,7 +195,7 @@ export default function ProfileScreen({ navigation }: Props) {
                 axisLabel={(p) => p.start.toLocaleDateString(undefined, { month: "short" })}
               />
               {history.undated > 0 && (
-                <Text style={styles.footnote}>
+                <Text style={[styles.footnote, { color: sky.muted }]}>
                   {history.undated === 1
                     ? "1 task you completed earlier isn't shown - Aidha didn't record when it was done."
                     : `${history.undated} tasks you completed earlier aren't shown - Aidha didn't record when they were done.`}
@@ -201,20 +208,20 @@ export default function ProfileScreen({ navigation }: Props) {
 
       {session && (
         <>
-          <Text style={styles.sectionTitle}>Check-ins</Text>
+          <Text style={[styles.sectionTitle, { color: sky.ink }]}>Check-ins</Text>
           <MorningCheckInCard userId={session.user.id} reloadToken={reloadToken} />
         </>
       )}
 
-      <Text style={styles.sectionTitle}>Calendars</Text>
+      <Text style={[styles.sectionTitle, { color: sky.ink }]}>Calendars</Text>
       <CalendarsCard />
       <View style={styles.cardGap} />
       <GoogleCalendarCard />
       <RemovedEventsCard />
 
-      <FreshDeparturesCard titleStyle={styles.sectionTitle} />
+      <FreshDeparturesCard titleStyle={[styles.sectionTitle, { color: sky.ink }]} />
 
-      <Text style={styles.sectionTitle}>Places</Text>
+      <Text style={[styles.sectionTitle, { color: sky.ink }]}>Places</Text>
       <SavedPlacesCard />
 
       {/* Only while developing: the welcome otherwise shows just once, to new accounts. */}
@@ -237,6 +244,7 @@ export default function ProfileScreen({ navigation }: Props) {
         <Text style={styles.signOutText}>Sign out</Text>
       </Pressable>
     </ScrollView>
+    </SkyScreen>
   );
 }
 
@@ -257,6 +265,8 @@ function HistoryCard({
   onShowTasks: (title: string, period: PeriodCount) => void;
   axisLabel: (period: PeriodCount) => string;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const last = periods.length - 1;
   const bars: Bar[] = useMemo(
     () =>
@@ -301,11 +311,7 @@ function HistoryCard({
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
+const makeStyles = (colors: Palette) => StyleSheet.create({
   content: {
     padding: 16,
     paddingBottom: 40,
@@ -357,14 +363,19 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    alignSelf: "center",
     gap: 4,
     minHeight: 44,
-    marginTop: 4,
+    paddingHorizontal: 18,
+    marginTop: 10,
+    backgroundColor: colors.surface,
+    borderRadius: radius.pill,
   },
   loading: {
     paddingVertical: 40,
   },
   error: {
+    ...skyChip(colors),
     color: colors.danger,
     fontSize: type.body,
     marginBottom: 12,
@@ -413,9 +424,12 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   signOut: {
-    alignItems: "center",
-    paddingVertical: 14,
-    marginTop: 28,
+    alignSelf: "center",
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+    marginTop: 20,
+    backgroundColor: colors.surface,
+    borderRadius: radius.pill,
   },
   signOutText: {
     fontSize: type.body,
