@@ -3,7 +3,8 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-nati
 import { amountLabel } from "../lib/habitAmount";
 import { habitIcon } from "../lib/habitLook";
 import { cadenceLabel, progressLabel, streakLabel } from "../lib/habits";
-import { colors, radius, type, type HabitColor } from "../lib/theme";
+import { radius, type, HabitColor, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 import type { HabitStatus } from "../lib/useHabits";
 import HabitBar from "./HabitBar";
 
@@ -25,6 +26,8 @@ export default function HabitBarItem({
   onUncheck: () => void;
   onPress: () => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const { habit, progress, amount } = status;
   const isSeveral = progress.target > 1;
   const isPartway = progress.done > 0 && !progress.met;
@@ -91,7 +94,7 @@ export default function HabitBarItem({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",

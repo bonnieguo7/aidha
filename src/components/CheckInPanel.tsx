@@ -4,10 +4,13 @@ import { Alert, StyleSheet, Text, View } from "react-native";
 import HabitChecklist from "./HabitChecklist";
 import { tasksLeftOn } from "../lib/checkIns";
 import { supabase } from "../lib/supabase";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useStyles } from "../lib/useTheme";
 import { useHabits } from "../lib/useHabits";
 import type { HabitRow } from "../types/habit";
 import type { TaskRow } from "../types/task";
+import { useSky } from "../lib/SkyContext";
+import { skyChip } from "../lib/sky";
 
 const MAX_TASKS = 6;
 
@@ -21,6 +24,8 @@ function greeting(now: Date): string {
 // and the tasks still left today. Built from how things stand now, not from
 // what the notification said. The user can also just reply.
 export default function CheckInPanel() {
+  const styles = useStyles(makeStyles);
+  const { sky } = useSky();
   const navigation = useNavigation<NavigationProp<ParamListBase>>();
   const { statuses, busyIds, checkIn, uncheck, error } = useHabits();
   const [tasks, setTasks] = useState<TaskRow[]>([]);
@@ -82,12 +87,12 @@ export default function CheckInPanel() {
           </Text>
         </View>
       )}
-      <Text style={styles.hint}>You can also reply - "done with {tasks[0]?.title.toLowerCase() ?? "my run"}", "move it to tomorrow".</Text>
+      <Text style={[styles.hint, { color: sky.muted }]}>You can also reply - "done with {tasks[0]?.title.toLowerCase() ?? "my run"}", "move it to tomorrow".</Text>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   bubble: {
     alignSelf: "flex-start",
     maxWidth: "92%",
@@ -111,6 +116,7 @@ const styles = StyleSheet.create({
     marginLeft: 4,
   },
   error: {
+    ...skyChip(colors),
     color: colors.danger,
     marginBottom: 8,
   },

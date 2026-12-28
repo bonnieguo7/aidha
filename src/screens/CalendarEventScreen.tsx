@@ -10,16 +10,23 @@ import { linkKey, rangeLabels } from "../lib/externalEvents";
 import { askToRemove, hiddenEntry, hideEvent } from "../lib/hiddenEvents";
 import { openInMaps } from "../lib/maps";
 import { tidyNotes } from "../lib/notes";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 import type { TasksStackParamList } from "../navigation/types";
+import SkyScreen from "../components/SkyScreen";
+import { useSky } from "../lib/SkyContext";
+import { skyChip } from "../lib/sky";
 
 type Props = NativeStackScreenProps<TasksStackParamList, "CalendarEvent">;
 
 // A calendar event that runs over several days. Its details can only be changed
 // in the calendar, where Aidha picks them up; its notes are Aidha's own.
 export default function CalendarEventScreen({ route, navigation }: Props) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const { event } = route.params;
   const { from, to } = rangeLabels(event);
+  const { sky } = useSky();
   const calendarApp = event.source === "google" ? "Google Calendar" : "Calendar";
 
   const key = linkKey(event);
@@ -67,6 +74,7 @@ export default function CalendarEventScreen({ route, navigation }: Props) {
   }
 
   return (
+    <SkyScreen>
     <KeyboardAvoidingView
       style={styles.screen}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -79,10 +87,10 @@ export default function CalendarEventScreen({ route, navigation }: Props) {
             label: "Details",
             content: (
                 <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-                  <Text style={styles.title} selectable>
+                  <Text style={[styles.title, { color: sky.ink }]} selectable>
                     {event.title}
                   </Text>
-                  <Text style={styles.source}>
+                  <Text style={[styles.source, { color: sky.muted }]}>
                     From your {event.source === "google" ? "Google " : ""}calendar · {event.calendarTitle}
                   </Text>
 
@@ -145,13 +153,13 @@ export default function CalendarEventScreen({ route, navigation }: Props) {
         ]}
       />
     </KeyboardAvoidingView>
+    </SkyScreen>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: colors.background,
   },
   content: {
     padding: 16,
@@ -212,9 +220,12 @@ const styles = StyleSheet.create({
     color: colors.onSurfaceInverse,
   },
   remove: {
-    alignItems: "center",
-    paddingVertical: 13,
-    marginTop: 6,
+    alignSelf: "center",
+    paddingVertical: 11,
+    paddingHorizontal: 22,
+    marginTop: 12,
+    backgroundColor: colors.surface,
+    borderRadius: radius.pill,
   },
   removeText: {
     fontSize: type.body,
@@ -225,9 +236,10 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   error: {
+    ...skyChip(colors),
     fontSize: type.caption,
     color: colors.danger,
-    paddingHorizontal: 16,
-    paddingTop: 10,
+    marginHorizontal: 16,
+    marginTop: 10,
   },
 });

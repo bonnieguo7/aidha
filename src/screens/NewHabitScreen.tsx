@@ -21,9 +21,13 @@ import { blankHabit, cadenceLabel, finalizeHabit } from "../lib/habits";
 import { createHabit, fetchHabits } from "../lib/habitsApi";
 import { HABIT_SUGGESTIONS, hasHabitTitled, type HabitSuggestion } from "../lib/habitSuggestions";
 import { ensureNotificationPermission } from "../lib/notifications";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 import type { TasksStackParamList } from "../navigation/types";
 import type { HabitDraft } from "../types/habit";
+import SkyScreen from "../components/SkyScreen";
+import { useSky } from "../lib/SkyContext";
+import { skyChip } from "../lib/sky";
 
 type Props = NativeStackScreenProps<TasksStackParamList, "NewHabit">;
 
@@ -31,12 +35,15 @@ type Props = NativeStackScreenProps<TasksStackParamList, "NewHabit">;
 // it in the form and save. Kept apart from the AI chat, which is for tasks and
 // events.
 export default function NewHabitScreen({ navigation }: Props) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   // Null while choosing; set once a suggestion (or "your own") is picked.
   const [draft, setDraft] = useState<HabitDraft | null>(null);
   const [fromSuggestion, setFromSuggestion] = useState(false);
   const [existingTitles, setExistingTitles] = useState<string[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { sky } = useSky();
 
   useLayoutEffect(() => {
     navigation.setOptions({ title: draft ? (fromSuggestion ? "Add habit" : "Your own habit") : "New habit" });
@@ -84,8 +91,9 @@ export default function NewHabitScreen({ navigation }: Props) {
   if (draft) {
     const canSave = draft.title.trim().length > 0 && !isSaving;
     return (
+      <SkyScreen>
       <KeyboardAvoidingView
-        style={styles.container}
+        style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
       >
@@ -99,7 +107,7 @@ export default function NewHabitScreen({ navigation }: Props) {
             autoFocus={!fromSuggestion}
             multiline
           />
-          <Text style={styles.formHint}>
+          <Text style={[styles.formHint, { color: sky.muted }]}>
             {fromSuggestion
               ? "Change anything you like - how often, a reminder, notes - then save."
               : "Set how often you want to do it. A reminder is optional."}
@@ -126,11 +134,13 @@ export default function NewHabitScreen({ navigation }: Props) {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+      </SkyScreen>
     );
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <SkyScreen>
+    <ScrollView contentContainerStyle={styles.content}>
       <Pressable
         onPress={startCustom}
         style={({ pressed }) => [styles.customCard, pressed && styles.pressed]}
@@ -146,12 +156,12 @@ export default function NewHabitScreen({ navigation }: Props) {
         <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
       </Pressable>
 
-      <Text style={styles.heading}>Popular habits</Text>
-      <Text style={styles.subheading}>Tap one to set it up.</Text>
+      <Text style={[styles.heading, { color: sky.ink }]}>Popular habits</Text>
+      <Text style={[styles.subheading, { color: sky.muted }]}>Tap one to set it up.</Text>
 
       {HABIT_SUGGESTIONS.map((group) => (
         <View key={group.title} style={styles.group}>
-          <Text style={styles.groupTitle}>{group.title}</Text>
+          <Text style={[styles.groupTitle, { color: sky.ink }]}>{group.title}</Text>
           <View style={styles.groupCard}>
             {group.habits.map((suggestion, i) => {
               const added = hasHabitTitled(existingTitles, suggestion.draft.title);
@@ -189,14 +199,11 @@ export default function NewHabitScreen({ navigation }: Props) {
         </View>
       ))}
     </ScrollView>
+    </SkyScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
+const makeStyles = (colors: Palette) => StyleSheet.create({
   content: {
     padding: 16,
     paddingBottom: 40,
@@ -331,6 +338,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   error: {
+    ...skyChip(colors),
     color: colors.danger,
     marginTop: 10,
   },

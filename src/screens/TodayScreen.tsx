@@ -18,6 +18,7 @@ import AddButton from "../components/AddButton";
 import CompleteCircle from "../components/CompleteCircle";
 import LeftButton from "../components/LeftButton";
 import EventIcon from "../components/EventIcon";
+import SkyScreen from "../components/SkyScreen";
 import SnoozeSheet from "../components/SnoozeSheet";
 import TodayCalendarSection from "../components/TodayCalendarSection";
 import HabitSummaryCard from "../components/HabitSummaryCard";
@@ -27,6 +28,7 @@ import { eventsOnDay, linkKey, withoutDuplicates } from "../lib/externalEvents";
 import { buildTodayGroups, calendarRows, type HeroReason } from "../lib/todayGroups";
 import { useExternalEvents } from "../lib/useExternalEvents";
 import { useDepartures } from "../lib/useDepartures";
+import { useSky } from "../lib/SkyContext";
 import { useHabits } from "../lib/useHabits";
 import { getCurrentUserLocation } from "../lib/locationPermission";
 import { completeTask } from "../lib/completeTask";
@@ -40,7 +42,8 @@ import { openInMaps } from "../lib/maps";
 import { snoozeTask } from "../lib/snoozeTask";
 import { supabase } from "../lib/supabase";
 import { configureRemovalAnimation, useCompleteAnimation } from "../lib/useCompleteAnimation";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 import type { TasksStackParamList } from "../navigation/types";
 import type { TaskRow } from "../types/task";
 
@@ -75,7 +78,7 @@ function formatRelative(target: Date, now: Date): string {
 }
 
 // Color means urgency here: amber for overdue, neutral for everything else.
-function sectionColor(kind: SectionKind): string {
+function sectionColor(kind: SectionKind, colors: Palette): string {
   return kind === "overdue" ? colors.warning : colors.textSecondary;
 }
 
@@ -96,6 +99,8 @@ function rowSubtitle(kind: SectionKind, task: TaskRow): string {
 }
 
 export default function TodayScreen({ navigation }: Props) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const { recordCompletion, undoCount, refresh: refreshAccomplishments } = useAccomplishments();
   const habits = useHabits();
   const [allTasks, setAllTasks] = useState<TaskRow[]>([]);
@@ -109,6 +114,7 @@ export default function TodayScreen({ navigation }: Props) {
   const departures = useDepartures(allTasks);
 
   const now = useMemo(() => new Date(), [allTasks]);
+  const { sky, greeting, preview } = useSky();
   // What's still ahead today in the phone's calendars.
   const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const calendar = useExternalEvents(dayStart, new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
@@ -244,9 +250,10 @@ export default function TodayScreen({ navigation }: Props) {
     groups.noDateHighPriorityList.length > 0 ||
     groups.flexibleList.length > 0;
 
-  const habitsSection = <HabitSummaryCard statuses={habits.statuses} onPress={openHabits} />;
+  const habitsSection = <HabitSummaryCard statuses={habits.statuses} onPress={openHabits} labelColor={sky.ink} />;
 
   return (
+    <SkyScreen>
     <SafeAreaView style={styles.container} edges={["top"]}>
       <View style={styles.topBar}>
         <Pressable
@@ -260,7 +267,7 @@ export default function TodayScreen({ navigation }: Props) {
             <Ionicons name="sparkles-outline" size={18} color={colors.accent} />
           </View>
           <View>
-            <Text style={styles.appName}>Aidha</Text>
+            <Text style={[styles.appName, { color: sky.ink }]}>Aidha</Text>
           </View>
         </Pressable>
         <View style={styles.topBarActions}>
@@ -270,7 +277,7 @@ export default function TodayScreen({ navigation }: Props) {
             accessibilityRole="button"
             accessibilityLabel="Stamp album"
           >
-            <Ionicons name="book-outline" size={22} color={colors.textSecondary} />
+            <Ionicons name="book-outline" size={22} color={sky.ink} />
           </Pressable>
           <Pressable
             onPress={goToCalendar}
@@ -278,10 +285,10 @@ export default function TodayScreen({ navigation }: Props) {
             accessibilityRole="button"
             accessibilityLabel="Day view, today"
           >
-            <Ionicons name="calendar-outline" size={22} color={colors.textSecondary} />
+            <Ionicons name="calendar-outline" size={22} color={sky.ink} />
           </Pressable>
           <Pressable onPress={openProfile} hitSlop={10} accessibilityRole="button" accessibilityLabel="Profile and settings">
-            <Ionicons name="settings-outline" size={22} color={colors.textSecondary} />
+            <Ionicons name="settings-outline" size={22} color={sky.ink} />
           </Pressable>
         </View>
       </View>
@@ -295,14 +302,17 @@ export default function TodayScreen({ navigation }: Props) {
           style={styles.list}
           contentContainerStyle={styles.listContent}
           refreshControl={
-            <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.accent} />
+            <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={sky.ink} />
           }
         >
-          <Text style={styles.dateLabel}>
+          <Text style={[styles.dateLabel, { color: sky.muted }]}>
             {now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }).toUpperCase()}
           </Text>
           <View style={styles.titleRow}>
-            <Text style={styles.title}>Today</Text>
+            {/* While developing, hold the greeting to step through the skies. */}
+            <Text style={[styles.title, { color: sky.ink }]} onLongPress={__DEV__ ? preview : undefined}>
+              {greeting}
+            </Text>
             <AddButton onPress={addByHand} />
           </View>
 
@@ -312,8 +322,8 @@ export default function TodayScreen({ navigation }: Props) {
             <>
               {calendarToday.length === 0 && (
                 <View style={styles.emptyState}>
-                  <Ionicons name="sparkles-outline" size={22} color={colors.textMuted} />
-                  <Text style={styles.emptyText}>
+                  <Ionicons name="sparkles-outline" size={22} color={sky.muted} />
+                  <Text style={[styles.emptyText, { color: sky.ink }]}>
                     {isBrandNew
                       ? "Tell Aidha what's on your mind, and it'll keep track of when to do it and when to leave."
                       : "Nothing on deck today. Nice."}
@@ -329,7 +339,7 @@ export default function TodayScreen({ navigation }: Props) {
                   </Pressable>
                 </View>
               )}
-              <TodayCalendarSection events={calendarListed} day={now} />
+              <TodayCalendarSection events={calendarListed} day={now} labelColor={sky.ink} />
               {habitsSection}
             </>
           ) : (
@@ -356,7 +366,7 @@ export default function TodayScreen({ navigation }: Props) {
               )}
 
               {groups.overdueList.length > 0 && (
-                <Section kind="overdue" label="Overdue">
+                <Section labelColor={sky.ink} kind="overdue" label="Overdue">
                   {groups.overdueList.map((item, index) => (
                     <TaskRowItem
                       key={item.id}
@@ -373,7 +383,7 @@ export default function TodayScreen({ navigation }: Props) {
               )}
 
               {groups.laterTodayList.length > 0 && (
-                <Section kind="laterToday" label="Later today">
+                <Section labelColor={sky.ink} kind="laterToday" label="Later today">
                   {groups.laterTodayList.map((item, index) => (
                     <TaskRowItem
                       key={item.id}
@@ -400,7 +410,7 @@ export default function TodayScreen({ navigation }: Props) {
               )}
 
               {groups.noDateHighPriorityList.length > 0 && (
-                <Section kind="priority" label="High priority">
+                <Section labelColor={sky.ink} kind="priority" label="High priority">
                   {groups.noDateHighPriorityList.map((item, index) => (
                     <TaskRowItem
                       key={item.id}
@@ -416,15 +426,15 @@ export default function TodayScreen({ navigation }: Props) {
                 </Section>
               )}
 
-              <TodayCalendarSection events={calendarListed} day={now} />
+              <TodayCalendarSection events={calendarListed} day={now} labelColor={sky.ink} />
 
               {habitsSection}
 
               {groups.flexibleList.length > 0 && (
                 <View style={styles.section}>
                   <View style={styles.sectionHeaderRow}>
-                    <View style={[styles.sectionDot, { backgroundColor: sectionColor("flexible") }]} />
-                    <Text style={[styles.sectionLabel, { color: sectionColor("flexible") }]}>
+                    <View style={[styles.sectionDot, { backgroundColor: sectionColor("flexible", colors) }]} />
+                    <Text style={[styles.sectionLabel, { color: sky.ink }]}>
                       When you have time
                     </Text>
                   </View>
@@ -472,6 +482,7 @@ export default function TodayScreen({ navigation }: Props) {
         />
       )}
     </SafeAreaView>
+    </SkyScreen>
   );
 }
 
@@ -500,6 +511,8 @@ function HeroCard({
   onComplete: () => Promise<boolean>;
   onSnooze: () => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const pill =
     reason === "leaving" && leftAt
       ? { icon: "walk-outline" as const, text: "On your way", suffix: ` · left ${formatTime(leftAt)}` }
@@ -631,12 +644,25 @@ function HeroCard({
   );
 }
 
-function Section({ kind, label, children }: { kind: SectionKind; label: string; children: React.ReactNode }) {
+// The dot keeps the section's colour; the label takes the sky's, to stay readable.
+function Section({
+  kind,
+  label,
+  labelColor,
+  children,
+}: {
+  kind: SectionKind;
+  label: string;
+  labelColor: string;
+  children: React.ReactNode;
+}) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   return (
     <View style={styles.section}>
       <View style={styles.sectionHeaderRow}>
-        <View style={[styles.sectionDot, { backgroundColor: sectionColor(kind) }]} />
-        <Text style={[styles.sectionLabel, { color: sectionColor(kind) }]}>{label}</Text>
+        <View style={[styles.sectionDot, { backgroundColor: sectionColor(kind, colors) }]} />
+        <Text style={[styles.sectionLabel, { color: labelColor }]}>{label}</Text>
       </View>
       <View style={styles.groupCard}>{children}</View>
     </View>
@@ -662,6 +688,7 @@ function TaskRowItem({
   onComplete: () => Promise<boolean>;
   onSnooze: () => void;
 }) {
+  const styles = useStyles(makeStyles);
   const subtitle = rowSubtitle(kind, task);
   const { animatedStyle, playComplete, isCompleting } = useCompleteAnimation();
 
@@ -706,10 +733,10 @@ function TaskRowItem({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
+  // Clear, so the sky shows through.
   container: {
     flex: 1,
-    backgroundColor: colors.background,
   },
   centered: {
     flex: 1,
@@ -723,8 +750,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
   },
   identity: {
     flexDirection: "row",
@@ -776,6 +801,10 @@ const styles = StyleSheet.create({
   },
   error: {
     color: colors.danger,
+    backgroundColor: colors.surface,
+    borderRadius: radius.small,
+    overflow: "hidden",
+    padding: 10,
     marginBottom: 12,
   },
   emptyState: {

@@ -7,7 +7,8 @@ import { isSearchable, matchingRecent, toPlaceRows, type LocationChoice, type Pl
 import { searchPlaces } from "../lib/placeSuggestions";
 import { fetchRecentLocations } from "../lib/recentLocations";
 import { fetchSavedPlaces, findSavedPlace, savedPlaceLabel, type SavedPlace } from "../lib/savedPlaces";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 
 // Long enough that a lookup isn't made for every letter.
 const SEARCH_DELAY_MS = 350;
@@ -32,6 +33,8 @@ export default function LocationSearch({
   // Whether to offer the user's own places ("Work", "Gym").
   showSavedPlaces?: boolean;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const [query, setQuery] = useState(initial);
   const [results, setResults] = useState<Results>({ query: "", rows: [], failed: false });
   const [recent, setRecent] = useState<string[]>([]);
@@ -192,6 +195,8 @@ function Option({
   detail?: string;
   onPress: () => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.option, pressed && styles.pressed]} accessibilityRole="button">
       <Ionicons name={icon} size={18} color={colors.textSecondary} />
@@ -209,7 +214,7 @@ function Option({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background,

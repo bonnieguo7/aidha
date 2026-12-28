@@ -13,7 +13,8 @@ import {
 } from "../lib/checklistTasks";
 import { completeTask, undoCompleteTask } from "../lib/completeTask";
 import { parseNotes, serializeNotes, type ChecklistItem } from "../lib/notes";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 import type { TasksStackParamList } from "../navigation/types";
 import type { TaskRow } from "../types/task";
 
@@ -39,6 +40,8 @@ export default function NotesPage({
   // What the notes belong to, for reminders made from them.
   about: { title: string; startsAt: string | null };
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const navigation = useNavigation<NativeStackNavigationProp<TasksStackParamList>>();
   const { text, items } = parseNotes(value);
   // The tasks behind items with reminders. Null until they've been read.
@@ -304,7 +307,7 @@ export default function NotesPage({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   page: {
     flex: 1,
     padding: 16,

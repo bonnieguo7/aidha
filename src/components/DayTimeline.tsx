@@ -16,7 +16,8 @@ import {
 import { isPastEvent, itemEnd } from "../lib/duration";
 import { eventsOnDay, isEventOver, timeLabel, tripDay, tripLabel, type ExternalEvent } from "../lib/externalEvents";
 import { removeEventFromAidha } from "../lib/hiddenEvents";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 import type { TaskRow } from "../types/task";
 import { useOpenCalendarEvent } from "../lib/useOpenCalendarEvent";
 
@@ -53,6 +54,8 @@ interface Props {
 }
 
 export default function DayTimeline({ date, tasks, external, isLoaded, isRefreshing, onRefresh, onOpenTask }: Props) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const openEvent = useOpenCalendarEvent();
   const scrollRef = useRef<ScrollView>(null);
   const [gridWidth, setGridWidth] = useState(0);
@@ -183,6 +186,8 @@ function BlockView({
   geometry: BlockGeometry;
   onOpen: () => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const roomForTwoLines = geometry.height >= TWO_LINE_MIN_HEIGHT;
 
   // A calendar event looks like Aidha's own; its calendar's name says which it is.
@@ -254,7 +259,7 @@ function BlockView({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   scroll: {
     flex: 1,
   },

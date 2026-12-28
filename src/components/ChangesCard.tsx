@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import type { ChangeLine } from "../lib/chatChanges";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 
 const ICONS: Record<ChangeLine["action"], keyof typeof Ionicons.glyphMap> = {
   complete: "checkmark-circle-outline",
@@ -22,6 +23,8 @@ export default function ChangesCard({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   return (
     <View style={styles.card}>
       {lines.map((line, i) => (
@@ -55,7 +58,7 @@ export default function ChangesCard({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   card: {
     alignSelf: "stretch",
     backgroundColor: colors.surface,

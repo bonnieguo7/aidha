@@ -2,7 +2,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { checkinsByDay, dayKey, monthGrid } from "../lib/habits";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 import type { HabitCadence, HabitCheckin } from "../types/habit";
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
@@ -30,6 +31,8 @@ export default function HabitCalendar({
   selectedDay: string;
   onSelectDay: (day: Date) => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const now = new Date();
   const todayKey = dayKey(now);
   const [month, setMonth] = useState(() => startOfMonth(now));
@@ -130,7 +133,7 @@ export default function HabitCalendar({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.medium,

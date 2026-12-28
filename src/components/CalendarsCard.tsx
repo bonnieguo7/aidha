@@ -10,11 +10,14 @@ import {
   type CalendarAccess,
   type DeviceCalendar,
 } from "../lib/deviceCalendar";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 
 // Profile's calendar settings: connect the phone's calendars, then choose which
 // ones show in Aidha. The list stays folded away once set up.
 export default function CalendarsCard() {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const [access, setAccess] = useState<CalendarAccess | null>(null);
   const [calendars, setCalendars] = useState<DeviceCalendar[]>([]);
   const [isOpen, setIsOpen] = useState(false);
@@ -100,7 +103,7 @@ export default function CalendarsCard() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.medium,

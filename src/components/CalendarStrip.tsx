@@ -3,7 +3,8 @@ import { useRef } from "react";
 import { PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
 import { monthCells, step, weekDays, type CalendarMode } from "../lib/calendarGrid";
 import { dayKey } from "../lib/habits";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 
 const WEEKDAY_LABELS = ["S", "M", "T", "W", "T", "F", "S"];
 const SWIPE_THRESHOLD = 40;
@@ -26,6 +27,8 @@ interface Props {
 // The calendar above the schedule: one week that opens into the whole month.
 // Swipe sideways to move through time, down or up to open or fold it.
 export default function CalendarStrip(props: Props) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const { mode, onModeChange, selectedDay, onSelectDay, onStep, onToday, selectsWeek, marked } = props;
   const isMonth = mode === "month";
   const today = new Date();
@@ -147,12 +150,12 @@ export default function CalendarStrip(props: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   container: {
     backgroundColor: colors.surface,
     paddingHorizontal: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    marginHorizontal: 12,
+    borderRadius: radius.large,
   },
   header: {
     flexDirection: "row",

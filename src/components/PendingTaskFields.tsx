@@ -16,7 +16,8 @@ import {
 } from "../lib/pendingTask";
 import { effectivePriority, PRIORITY_LABELS } from "../lib/priority";
 import { detailForFrequency, toggleWeekday, weeklyDays } from "../lib/recurrenceLabel";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 import type { ParsedTask, Priority, RecurringFrequency, TaskType } from "../types/task";
 import ArrivalReminder from "./ArrivalReminder";
 import DatePickerField from "./DatePickerField";
@@ -50,6 +51,7 @@ export default function PendingTaskFields({
   // The user settled on this location themselves, so it needn't be looked up.
   onPlacePicked?: (text: string) => void;
 }) {
+  const styles = useStyles(makeStyles);
   // One group at a time, so the form stays short.
   const [open, setOpen] = useState<Group | null>(null);
   const [picking, setPicking] = useState<"date" | null>(null);
@@ -174,6 +176,7 @@ function WhenEditor({
   picking,
   onPick,
 }: EditorProps & { picking: "date" | null; onPick: (picking: "date" | null) => void }) {
+  const styles = useStyles(makeStyles);
   const now = new Date();
   const today = dayKey(now);
   const tomorrow = dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
@@ -262,6 +265,8 @@ function WhenEditor({
 }
 
 function MoreEditor({ task, onChange }: EditorProps) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   // Null for an event, which has no priority.
   const priority = effectivePriority(task);
   return (
@@ -314,6 +319,8 @@ function GroupRow({
   isLast?: boolean;
   children?: ReactNode;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   return (
     <View style={!isLast && styles.rowBorder}>
       <Pressable
@@ -345,7 +352,7 @@ function GroupRow({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   form: {
     gap: 10,
   },

@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
-import { colors, radius } from "../lib/theme";
+import { radius, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 
 // The one control for ticking off a task: an empty circle while it's open, a
 // filled one with a checkmark once it's done.
@@ -15,6 +16,8 @@ export default function CompleteCircle({
   busy?: boolean;
   onPress: () => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   return (
     <Pressable
       onPress={onPress}
@@ -36,7 +39,7 @@ export default function CompleteCircle({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   target: {
     width: 34,
     height: 34,

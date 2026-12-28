@@ -1,14 +1,25 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { summarizeHabits } from "../lib/habitSummary";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 import type { HabitStatus } from "../lib/useHabits";
 import ProgressRing from "./ProgressRing";
 
 // Today's one-glance view of habits: a ring for the day, and smaller ones for the
 // week and month if there are habits for those. Checking in happens on the Habits page,
 // which tapping it opens. Renders nothing if the user has no habits.
-export default function HabitSummaryCard({ statuses, onPress }: { statuses: HabitStatus[]; onPress: () => void }) {
+export default function HabitSummaryCard({
+  statuses,
+  onPress,
+  labelColor,
+}: {
+  statuses: HabitStatus[];
+  onPress: () => void;
+  labelColor?: string;
+}) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   if (statuses.length === 0) return null;
   const periods = summarizeHabits(statuses);
   const isOnly = periods.length === 1;
@@ -17,7 +28,7 @@ export default function HabitSummaryCard({ statuses, onPress }: { statuses: Habi
     <View style={styles.section}>
       <View style={styles.headerRow}>
         <View style={styles.dot} />
-        <Text style={styles.label}>Habits</Text>
+        <Text style={[styles.label, { color: labelColor ?? colors.textSecondary }]}>Habits</Text>
       </View>
       <Pressable
         onPress={onPress}
@@ -45,7 +56,7 @@ export default function HabitSummaryCard({ statuses, onPress }: { statuses: Habi
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   section: {
     marginBottom: 20,
   },

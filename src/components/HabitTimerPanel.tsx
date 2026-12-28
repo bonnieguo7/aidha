@@ -2,7 +2,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { countdown } from "../lib/habitDuration";
 import { clearTimer, pauseTimer, resumeTimer, type HabitTimer } from "../lib/habitTimer";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 
 // A running timer, inside the habit page's status card.
 export default function HabitTimerPanel({
@@ -16,6 +17,8 @@ export default function HabitTimerPanel({
   busy: boolean;
   onComplete: () => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const paused = timer.endsAt === null;
   return (
     <View style={styles.panel}>
@@ -48,7 +51,7 @@ export default function HabitTimerPanel({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   panel: {
     marginTop: 16,
     borderTopWidth: 1,

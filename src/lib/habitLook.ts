@@ -1,7 +1,7 @@
 import type { MaterialCommunityIcons } from "@expo/vector-icons";
 import type { ComponentProps } from "react";
 import type { HealthMetric } from "../types/habit";
-import { habitColors, type HabitColor } from "./theme";
+import { habitPalettes, type HabitColor } from "./theme";
 
 // How a habit looks on the Habits page: an icon from its name and a color of its own.
 
@@ -114,7 +114,7 @@ function hash(text: string): number {
 // A color for each habit, in order. Each has one its id leads to, so it keeps it
 // from day to day; one already taken gives the next free, so none repeats until
 // all are used.
-export function habitColorsFor(ids: string[]): HabitColor[] {
+export function habitColorsFor(ids: string[], habitColors = habitPalettes.day): HabitColor[] {
   let free = [...habitColors];
   return ids.map((id) => {
     if (free.length === 0) free = [...habitColors];

@@ -39,12 +39,16 @@ import { openManualForm } from "../lib/openManualForm";
 import { refreshUpcomingDepartures } from "../lib/refreshUpcomingDepartures";
 import { restoreTask } from "../lib/restoreTask";
 import { supabase } from "../lib/supabase";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 import { useCalendarMode } from "../lib/useCalendarMode";
 import { configureRemovalAnimation } from "../lib/useCompleteAnimation";
 import { useExternalEvents } from "../lib/useExternalEvents";
 import type { TasksStackParamList } from "../navigation/types";
 import type { TaskRow } from "../types/task";
+import SkyScreen from "../components/SkyScreen";
+import { useSky } from "../lib/SkyContext";
+import { skyChip } from "../lib/sky";
 
 type Props = NativeStackScreenProps<TasksStackParamList, "TaskList">;
 
@@ -70,6 +74,8 @@ function anytimeDetail(task: TaskRow): string | null {
 
 // The tasks and events of one day or one week, picked in the calendar on top.
 export default function TaskListScreen({ navigation }: Props) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const { recordCompletion, recordUncompletion, undoCount } = useAccomplishments();
   const [mode, setMode] = useCalendarMode();
   const [view, setView] = useState<ScheduleView>("day");
@@ -156,6 +162,7 @@ export default function TaskListScreen({ navigation }: Props) {
   }
 
   const scrollRef = useRef<ScrollView>(null);
+  const { sky } = useSky();
   useScrollToTop(scrollRef);
 
   function showDay(day: Date) {
@@ -217,7 +224,7 @@ export default function TaskListScreen({ navigation }: Props) {
         accessibilityRole="button"
         accessibilityLabel="Archive"
       >
-        <Ionicons name="archive-outline" size={22} color={colors.textSecondary} />
+        <Ionicons name="archive-outline" size={22} color={sky.ink} />
       </Pressable>
     );
     const actions = (
@@ -231,7 +238,7 @@ export default function TaskListScreen({ navigation }: Props) {
       // iOS 26 otherwise draws a glass circle behind header buttons.
       unstable_headerRightItems: () => [{ type: "custom", element: actions, hidesSharedBackground: true }],
     });
-  }, [navigation, openArchive, addByHand]);
+  }, [navigation, openArchive, addByHand, sky.ink]);
 
   // Resolves to false if it couldn't be saved.
   async function handleToggle(task: TaskRow): Promise<boolean> {
@@ -315,7 +322,7 @@ export default function TaskListScreen({ navigation }: Props) {
     return (
       <>
         <View style={styles.heading}>
-          <Text style={styles.headingText} accessibilityRole="header">
+          <Text style={[styles.headingText, { color: sky.ink }]} accessibilityRole="header">
             {shown.title}
           </Text>
           <Pressable
@@ -329,7 +336,7 @@ export default function TaskListScreen({ navigation }: Props) {
             <Text style={styles.byHourText}>By hour</Text>
           </Pressable>
         </View>
-        {shown.items.length > 0 ? dayCard(shown) : <Text style={styles.nothing}>Nothing on this day.</Text>}
+        {shown.items.length > 0 ? dayCard(shown) : <Text style={[styles.nothing, { color: sky.muted }]}>Nothing on this day.</Text>}
       </>
     );
   }
@@ -340,12 +347,12 @@ export default function TaskListScreen({ navigation }: Props) {
     return (
       <>
         <View style={styles.heading}>
-          <Text style={styles.headingText} accessibilityRole="header">
+          <Text style={[styles.headingText, { color: sky.ink }]} accessibilityRole="header">
             {name ?? dates}
-            {name && <Text style={styles.headingDates}>{`  ${dates}`}</Text>}
+            {name && <Text style={[styles.headingDates, { color: sky.muted }]}>{`  ${dates}`}</Text>}
           </Text>
         </View>
-        {days.length === 0 && <Text style={styles.nothing}>Nothing this week.</Text>}
+        {days.length === 0 && <Text style={[styles.nothing, { color: sky.muted }]}>Nothing this week.</Text>}
         {days.map((d) => (
           <View
             key={d.key}
@@ -362,8 +369,8 @@ export default function TaskListScreen({ navigation }: Props) {
               accessibilityRole="button"
               accessibilityHint="Shows only this day"
             >
-              <Text style={[styles.weekDayTitle, d.key === dayKey(now) && styles.isToday]}>{d.title}</Text>
-              <Ionicons name="chevron-forward" size={14} color={colors.textMuted} />
+              <Text style={[styles.weekDayTitle, { color: sky.ink }]}>{d.title}</Text>
+              <Ionicons name="chevron-forward" size={14} color={sky.muted} />
             </Pressable>
             {dayCard(d, true)}
           </View>
@@ -373,14 +380,14 @@ export default function TaskListScreen({ navigation }: Props) {
   }
 
   function renderAnytime() {
-    if (anytime.length === 0) return <Text style={styles.nothing}>Things without a date show up here.</Text>;
+    if (anytime.length === 0) return <Text style={[styles.nothing, { color: sky.muted }]}>Things without a date show up here.</Text>;
     return <View style={styles.card}>{anytime.map((task, i) => taskRow(task, i === 0))}</View>;
   }
 
   const isWaiting = isLoading || (view !== "anytime" && datedFrom !== fromIso);
 
   return (
-    <View style={styles.container}>
+    <SkyScreen>
       <View style={styles.views}>
         <SegmentedControl
           options={[
@@ -406,7 +413,7 @@ export default function TaskListScreen({ navigation }: Props) {
       )}
       {isWaiting ? (
         <View style={styles.centered}>
-          <ActivityIndicator color={colors.accent} />
+          <ActivityIndicator color={sky.ink} />
         </View>
       ) : (
         <ScrollView
@@ -414,7 +421,7 @@ export default function TaskListScreen({ navigation }: Props) {
           key={`${view}${view === "week" ? dayKey(weekDays(pickedDay)[0]) : pickedKey}`}
           ref={scrollRef}
           contentContainerStyle={styles.content}
-          refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.accent} />}
+          refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={sky.ink} />}
         >
           {error && <Text style={styles.error}>{error}</Text>}
           {view === "day" ? renderDay() : view === "week" ? renderWeek() : renderAnytime()}
@@ -430,15 +437,11 @@ export default function TaskListScreen({ navigation }: Props) {
           )}
         </ScrollView>
       )}
-    </View>
+    </SkyScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
+const makeStyles = (colors: Palette) => StyleSheet.create({
   headerActions: {
     flexDirection: "row",
     alignItems: "center",
@@ -461,13 +464,13 @@ const styles = StyleSheet.create({
     paddingBottom: 32,
   },
   error: {
+    ...skyChip(colors),
     color: colors.danger,
     marginBottom: 12,
   },
   views: {
     paddingHorizontal: 16,
     paddingVertical: 10,
-    backgroundColor: colors.surface,
   },
   heading: {
     flexDirection: "row",
@@ -516,9 +519,6 @@ const styles = StyleSheet.create({
     fontSize: type.body,
     fontWeight: "700",
     color: colors.textPrimary,
-  },
-  isToday: {
-    color: colors.accent,
   },
   card: {
     backgroundColor: colors.surface,

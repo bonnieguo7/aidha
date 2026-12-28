@@ -4,8 +4,8 @@ import { StyleSheet, View } from "react-native";
 import AddButton from "../components/AddButton";
 import DayView from "../components/DayView";
 import { openManualForm } from "../lib/openManualForm";
-import { colors } from "../lib/theme";
 import type { TasksStackParamList } from "../navigation/types";
+import SkyScreen from "../components/SkyScreen";
 
 type Props = NativeStackScreenProps<TasksStackParamList, "DaySchedule">;
 
@@ -30,20 +30,18 @@ export default function DayScheduleScreen({ route, navigation }: Props) {
   }, [navigation, date]);
 
   return (
-    <View style={styles.container}>
+    <SkyScreen style={styles.container}>
       <DayView
         initialDate={new Date(route.params.date)}
         onDateChange={setDate}
         onOpenTask={(task) => navigation.navigate("EditTask", { task })}
       />
-    </View>
+    </SkyScreen>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
-    backgroundColor: colors.background,
     paddingTop: 8,
   },
 });

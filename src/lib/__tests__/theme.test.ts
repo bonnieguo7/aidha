@@ -1,4 +1,4 @@
-import { colors, habitColors } from "../theme";
+import { habitPalettes, palettes, type ColorName } from "../theme";
 
 function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5]
@@ -13,7 +13,7 @@ function contrast(a: string, b: string): number {
 }
 
 const PAGE = ["background", "surface", "surfaceAlt"] as const;
-const pairs: [keyof typeof colors, readonly (keyof typeof colors)[]][] = [
+const pairs: [ColorName, readonly ColorName[]][] = [
   ["textPrimary", [...PAGE, "accentSoft"]],
   ["textSecondary", [...PAGE, "accentSoft"]],
   ["textMuted", PAGE],
@@ -25,13 +25,18 @@ const pairs: [keyof typeof colors, readonly (keyof typeof colors)[]][] = [
   ["onSurfaceInverse", ["accent", "accentDark", "success"]],
 ];
 
-it.each(pairs.flatMap(([text, backs]) => backs.map((back) => [text, back] as const)))(
-  "%s is readable on %s",
-  (text, back) => {
-    expect(contrast(colors[text], colors[back])).toBeGreaterThanOrEqual(4.5);
-  }
-);
+describe.each(["dawn", "day", "dusk", "night"] as const)("at %s", (mode) => {
+  const colors = palettes[mode];
 
-it.each(habitColors)("habit color $strong is readable on a card, and under a white check", ({ strong }) => {
-  expect(contrast(strong, colors.surface)).toBeGreaterThanOrEqual(4.5);
+  it.each(pairs.flatMap(([text, backs]) => backs.map((back) => [text, back] as const)))(
+    "%s is readable on %s",
+    (text, back) => {
+      expect(contrast(colors[text], colors[back])).toBeGreaterThanOrEqual(4.5);
+    }
+  );
+
+  it.each(habitPalettes[mode])("habit color $strong is readable on a card, and under a check", ({ strong }) => {
+    expect(contrast(strong, colors.surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(colors.onSurfaceInverse, strong)).toBeGreaterThanOrEqual(4.5);
+  });
 });

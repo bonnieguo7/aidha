@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import type { PlaceMatch } from "../lib/resolvePlace";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 
 // Under a new task's card: the real place found for what the user typed, with
 // any other likely ones and the option to keep their own words.
@@ -19,6 +20,8 @@ export default function PlaceMatchPicker({
   selected: number;
   onSelect: (index: number) => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   if (finding) {
     return (
       <View style={styles.status}>
@@ -73,7 +76,7 @@ export default function PlaceMatchPicker({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   status: {
     flexDirection: "row",
     alignItems: "center",

@@ -14,15 +14,22 @@ import {
 } from "react-native";
 import { useAuth } from "../lib/AuthContext";
 import { googleSignInAvailable, signInWithGoogle } from "../lib/googleSignIn";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
+import SkyScreen from "../components/SkyScreen";
+import { useSky } from "../lib/SkyContext";
+import { skyChip } from "../lib/sky";
 
 export default function AuthScreen() {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const { signIn, signUp } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [mode, setMode] = useState<"sign_in" | "sign_up">("sign_in");
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { sky } = useSky();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isWithGoogle, setIsWithGoogle] = useState(false);
   const offersGoogle = googleSignInAvailable();
@@ -57,14 +64,15 @@ export default function AuthScreen() {
   const canSubmit = Boolean(email.trim() && password) && !busy;
 
   return (
+    <SkyScreen>
     <KeyboardAvoidingView
-      style={styles.container}
+      style={styles.flex}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Image source={require("../../assets/icon.png")} style={styles.logo} accessibilityIgnoresInvertColors />
-      <Text style={styles.title}>Aidha</Text>
-      <Text style={styles.tagline}>
+      <Text style={[styles.title, { color: sky.ink }]}>Aidha</Text>
+      <Text style={[styles.tagline, { color: sky.muted }]}>
         Say what you need to do. Aidha remembers it, and tells you when to leave.
       </Text>
 
@@ -93,13 +101,13 @@ export default function AuthScreen() {
           </Pressable>
           <View style={styles.divider}>
             <View style={styles.dividerLine} />
-            <Text style={styles.dividerText}>or use email</Text>
+            <Text style={[styles.dividerText, { color: sky.muted }]}>or use email</Text>
             <View style={styles.dividerLine} />
           </View>
         </>
       )}
 
-      <Text style={styles.label}>Email</Text>
+      <Text style={[styles.label, { color: sky.ink }]}>Email</Text>
       <TextInput
         style={styles.input}
         accessibilityLabel="Email"
@@ -111,7 +119,7 @@ export default function AuthScreen() {
         value={email}
         onChangeText={setEmail}
       />
-      <Text style={styles.label}>Password</Text>
+      <Text style={[styles.label, { color: sky.ink }]}>Password</Text>
       <TextInput
         style={styles.input}
         accessibilityLabel="Password"
@@ -149,7 +157,7 @@ export default function AuthScreen() {
         hitSlop={8}
         accessibilityRole="button"
       >
-        <Text style={styles.switchText}>
+        <Text style={[styles.switchText, { color: sky.ink }]}>
           {mode === "sign_in"
             ? "New here? Create an account"
             : "Already have an account? Sign in"}
@@ -157,13 +165,13 @@ export default function AuthScreen() {
       </Pressable>
       </ScrollView>
     </KeyboardAvoidingView>
+    </SkyScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
+const makeStyles = (colors: Palette) => StyleSheet.create({
+  flex: {
     flex: 1,
-    backgroundColor: colors.background,
   },
   content: {
     flexGrow: 1,
@@ -249,6 +257,7 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
   },
   error: {
+    ...skyChip(colors),
     color: colors.danger,
     marginBottom: 12,
   },
@@ -268,7 +277,8 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   switchText: {
-    color: colors.accent,
+    fontWeight: "600",
+    textDecorationLine: "underline",
     textAlign: "center",
     marginTop: 16,
   },

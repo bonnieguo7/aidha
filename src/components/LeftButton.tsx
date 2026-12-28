@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { ActivityIndicator, Pressable, StyleSheet, Text } from "react-native";
 import { canLeave } from "../lib/stamps";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 import { useNow } from "../lib/useNow";
 import type { TaskRow } from "../types/task";
 
@@ -18,6 +19,8 @@ export default function LeftButton({
   compact?: boolean;
   onPress: () => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const now = useNow(15_000);
   if (!canLeave(task.leaving_by, task.datetime, now)) return null;
   return (
@@ -41,7 +44,7 @@ export default function LeftButton({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   button: {
     flexDirection: "row",
     alignItems: "center",

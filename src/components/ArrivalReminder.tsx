@@ -6,7 +6,8 @@ import { arrivalMessage, arrivalStatus } from "../lib/arrivalStatus";
 import { isWatchingFor, syncArrivals } from "../lib/arrivals";
 import { geofencesAvailable, hasAlwaysAccess, requestAlwaysAccess } from "../lib/geofences";
 import { fetchSavedPlaces, savedPlaceLabel, type SavedPlace } from "../lib/savedPlaces";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 import type { PlaceType } from "../types/task";
 import SavedPlaceSearch from "./SavedPlaceSearch";
 
@@ -32,6 +33,8 @@ export default function ArrivalReminder({
   // Opens the location search.
   onChoosePlace: () => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const [loaded, setLoaded] = useState<{ places: SavedPlace[] | null; hasAccess: boolean } | null>(null);
   const [isWatching, setIsWatching] = useState<boolean | null>(null);
   const [settingPlace, setSettingPlace] = useState<string | null>(null);
@@ -118,7 +121,7 @@ export default function ArrivalReminder({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   container: {
     padding: 14,
   },

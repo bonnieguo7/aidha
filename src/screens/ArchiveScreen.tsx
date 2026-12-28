@@ -8,10 +8,14 @@ import { finishedAt, groupArchive } from "../lib/agenda";
 import { deleteTask } from "../lib/deleteTask";
 import { restoreTask } from "../lib/restoreTask";
 import { supabase } from "../lib/supabase";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useStyles } from "../lib/useTheme";
 import { configureRemovalAnimation } from "../lib/useCompleteAnimation";
 import type { TasksStackParamList } from "../navigation/types";
 import type { TaskRow } from "../types/task";
+import SkyScreen from "../components/SkyScreen";
+import { useSky } from "../lib/SkyContext";
+import { skyChip } from "../lib/sky";
 
 type Props = NativeStackScreenProps<TasksStackParamList, "Archive">;
 
@@ -20,7 +24,9 @@ const formatDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, 
 // Finished tasks and past events, the latest first. Unticking a task puts it
 // back in the list.
 export default function ArchiveScreen({ navigation }: Props) {
+  const styles = useStyles(makeStyles);
   const { recordUncompletion, undoCount } = useAccomplishments();
+  const { sky } = useSky();
   const [rows, setRows] = useState<TaskRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -67,15 +73,15 @@ export default function ArchiveScreen({ navigation }: Props) {
 
   if (!rows && !error) {
     return (
-      <View style={[styles.container, styles.centered]}>
-        <ActivityIndicator color={colors.accent} />
-      </View>
+      <SkyScreen style={styles.centered}>
+        <ActivityIndicator color={sky.ink} />
+      </SkyScreen>
     );
   }
 
   return (
+    <SkyScreen>
     <SectionList
-      style={styles.container}
       contentContainerStyle={styles.content}
       sections={sections}
       keyExtractor={(task) => task.id}
@@ -88,13 +94,13 @@ export default function ArchiveScreen({ navigation }: Props) {
             await load();
             setIsRefreshing(false);
           }}
-          tintColor={colors.accent}
+          tintColor={sky.ink}
         />
       }
       ListHeaderComponent={error ? <Text style={styles.error}>{error}</Text> : null}
-      ListEmptyComponent={error ? null : <Text style={styles.empty}>Finished tasks and past events land here.</Text>}
+      ListEmptyComponent={error ? null : <Text style={[styles.empty, { color: sky.muted }]}>Finished tasks and past events land here.</Text>}
       renderSectionHeader={({ section }) => (
-        <Text style={styles.sectionTitle} accessibilityRole="header">
+        <Text style={[styles.sectionTitle, { color: sky.ink }]} accessibilityRole="header">
           {section.title}
         </Text>
       )}
@@ -111,14 +117,11 @@ export default function ArchiveScreen({ navigation }: Props) {
         </View>
       )}
     />
+    </SkyScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
+const makeStyles = (colors: Palette) => StyleSheet.create({
   centered: {
     alignItems: "center",
     justifyContent: "center",
@@ -149,6 +152,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   error: {
+    ...skyChip(colors),
     color: colors.danger,
     marginBottom: 12,
   },

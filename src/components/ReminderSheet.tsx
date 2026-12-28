@@ -3,7 +3,8 @@ import { useState } from "react";
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import DateTimeField from "./DateTimeField";
 import { reminderChoices } from "../lib/reminderChoices";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -30,6 +31,8 @@ export default function ReminderSheet({
   onPick: (at: Date) => void;
   onClose: () => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const now = new Date();
   const [isCustom, setIsCustom] = useState(false);
   const [custom, setCustom] = useState(() => nextHour(new Date()));
@@ -108,7 +111,7 @@ export default function ReminderSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: "rgba(36, 30, 27, 0.4)",

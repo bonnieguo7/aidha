@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, StyleSheet, View } from "react-native";
 import type { HabitIcon } from "../lib/habitLook";
 import { playSuccessHaptic } from "../lib/haptics";
-import { colors, habitColors, radius, type HabitColor } from "../lib/theme";
+import { habitPalettes, radius, HabitColor, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
+import { useSky } from "../lib/SkyContext";
 
 const KNOB = 28;
 const BAR = 12;
@@ -34,6 +36,8 @@ export default function HabitBar({
   icon: HabitIcon;
   color: HabitColor;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const [width, setWidth] = useState(0);
   const target = done ? 1 : Math.min(Math.max(value, 0), 1);
   const position = useRef(new Animated.Value(target)).current;
@@ -135,6 +139,9 @@ export default function HabitBar({
 
 // Bits thrown out from the trophy; gone once `burst` reaches 1.
 function Confetti({ burst }: { burst: Animated.Value }) {
+  const habitColors = habitPalettes[useSky().period];
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   return Array.from({ length: CONFETTI_PIECES }, (_, i) => {
     const angle = (i / CONFETTI_PIECES) * 2 * Math.PI;
     const to = (distance: number) => burst.interpolate({ inputRange: [0, 1], outputRange: [0, distance] });
@@ -158,7 +165,7 @@ function Confetti({ burst }: { burst: Animated.Value }) {
   });
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   lane: {
     flexDirection: "row",
     alignItems: "center",

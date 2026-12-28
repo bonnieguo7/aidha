@@ -1,7 +1,8 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { StyleSheet, View } from "react-native";
 import { isBirthday } from "../lib/birthdays";
-import { colors, radius } from "../lib/theme";
+import { radius, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 
 // What stands where a task has its circle. Every event looks the same, whichever
 // calendar it's from; only a birthday differs, with a cake.
@@ -15,6 +16,8 @@ export default function EventIcon({
   // Muted, for one that has already happened.
   isOver?: boolean;
 }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const color = isOver ? colors.textMuted : colors.accent;
   return (
     <View style={[styles.circle, isOver && styles.circleOver]}>
@@ -27,7 +30,7 @@ export default function EventIcon({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   circle: {
     width: 34,
     height: 34,

@@ -12,7 +12,8 @@ import {
   type TextStyle,
 } from "react-native";
 import { disableFence, enableFence, getFenceStatus, type FenceStatus } from "../lib/departureFence";
-import { colors, radius, type } from "../lib/theme";
+import { radius, type, type Palette } from "../lib/theme";
+import { useColors, useStyles } from "../lib/useTheme";
 
 const SUBTITLE: Record<Exclude<FenceStatus, "unavailable">, string> = {
   off: "Recalculate when you move, even while Aidha is closed. Needs Always location access.",
@@ -23,6 +24,8 @@ const SUBTITLE: Record<Exclude<FenceStatus, "unavailable">, string> = {
 // Profile's switch for updating "leaving by" times in the background. Shows
 // nothing, heading included, where the app can't do it.
 export default function FreshDeparturesCard({ titleStyle }: { titleStyle: StyleProp<TextStyle> }) {
+  const colors = useColors();
+  const styles = useStyles(makeStyles);
   const [status, setStatus] = useState<FenceStatus | null>(null);
   const [isBusy, setIsBusy] = useState(false);
 
@@ -80,7 +83,7 @@ export default function FreshDeparturesCard({ titleStyle }: { titleStyle: StyleP
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: Palette) => StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.medium,
