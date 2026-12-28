@@ -6,8 +6,8 @@ import type { TaskRow } from "../types/task";
 // screen plus this same EditTask route.
 export type TasksStackParamList = {
   TodayList: undefined;
-  // The stamps earned each day.
-  StampAlbum: undefined;
+  // This month's puzzle and the completed ones.
+  Passport: undefined;
   TaskList: undefined;
   // One day hour by hour. An ISO string, since route params should stay
   // serializable.

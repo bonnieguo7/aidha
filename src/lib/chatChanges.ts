@@ -138,7 +138,8 @@ export interface ApplyResult {
   done: string[];
   failed: string[];
   completedTasks: TaskRow[];
-  checkins: { habit: HabitRow; progress: HabitProgress; today: boolean }[];
+  // `at` is when each one counts for.
+  checkins: { habit: HabitRow; progress: HabitProgress; today: boolean; at: string }[];
 }
 
 // Reminders are best-effort: the change itself has already been saved.
@@ -182,7 +183,7 @@ export async function applyChanges(changes: ChatChange[], snapshot: ChatSnapshot
       }
       checkins.push(data);
       habitsChanged = true;
-      result.checkins.push({ habit, progress: habitProgress(habit, times(), now), today: isToday });
+      result.checkins.push({ habit, progress: habitProgress(habit, times(), now), today: isToday, at: data.completed_at });
       result.done.push(`Checked off ${habit.title}${isToday ? "" : ` for ${dayWords(day, now)}`}`);
       continue;
     }

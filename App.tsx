@@ -28,7 +28,7 @@ import WelcomeScreen from "./src/screens/WelcomeScreen";
 import HabitTimerSweep from "./src/components/HabitTimerSweep";
 import { markWelcomed, needsWelcome } from "./src/lib/welcome";
 import ProfileScreen from "./src/screens/ProfileScreen";
-import StampAlbumScreen from "./src/screens/StampAlbumScreen";
+import PassportScreen from "./src/screens/PassportScreen";
 import TaskListScreen from "./src/screens/TaskListScreen";
 import TodayScreen from "./src/screens/TodayScreen";
 import type { TasksStackParamList } from "./src/navigation/types";
@@ -95,7 +95,7 @@ function TodayStackNavigator() {
           native stack header is turned off just for this one screen. The title is what the
           Back button says on the screens it opens. */}
       <TodayStack.Screen name="TodayList" component={TodayScreen} options={{ title: "Today", headerShown: false }} />
-      <TodayStack.Screen name="StampAlbum" component={StampAlbumScreen} options={{ title: "Stamp album" }} />
+      <TodayStack.Screen name="Passport" component={PassportScreen} />
       <TodayStack.Screen name="DaySchedule" component={DayScheduleScreen} options={{ title: "Day View" }} />
       <TodayStack.Screen name="EditTask" component={EditTaskScreen} />
       <TodayStack.Screen name="CalendarEvent" component={CalendarEventScreen} options={{ title: "Event" }} />
@@ -142,6 +142,7 @@ function ProfileStackNavigator() {
         component={CompletedTasksScreen}
         options={({ route }) => ({ title: route.params.title })}
       />
+      <ProfileStack.Screen name="Passport" component={PassportScreen} />
       <ProfileStack.Screen name="EditTask" component={EditTaskScreen} />
       <ProfileStack.Screen name="CalendarEvent" component={CalendarEventScreen} options={{ title: "Event" }} />
       <ProfileStack.Screen name="HabitDetail" component={HabitDetailScreen} />

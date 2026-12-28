@@ -6,7 +6,7 @@ import { finishDueTimers, subscribeTimers } from "../lib/habitTimer";
 // Draws nothing. Checks off habits whose timers ran out while the app was
 // closed or in the background, wherever in the app the user comes back to.
 export default function HabitTimerSweep() {
-  const { refresh } = useAccomplishments();
+  const { refresh, recordPiece } = useAccomplishments();
 
   useEffect(() => {
     finishDueTimers();
@@ -14,13 +14,15 @@ export default function HabitTimerSweep() {
       if (state === "active") finishDueTimers();
     });
     const unsubscribe = subscribeTimers((checkedOff) => {
-      if (checkedOff) refresh();
+      if (!checkedOff) return;
+      refresh();
+      recordPiece();
     });
     return () => {
       subscription.remove();
       unsubscribe();
     };
-  }, [refresh]);
+  }, [refresh, recordPiece]);
 
   return null;
 }

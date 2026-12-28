@@ -50,7 +50,7 @@ function lookbackStart(): Date {
 export default function HabitDetailScreen({ route, navigation }: Props) {
   const colors = useColors();
   const styles = useStyles(makeStyles);
-  const { recordCheckin, recordCheckinRemoved, refresh: refreshAccomplishments } = useAccomplishments();
+  const { recordCheckin, recordPiece, recordCheckinRemoved, refresh: refreshAccomplishments } = useAccomplishments();
   const [habit, setHabit] = useState<HabitRow>(route.params.habit);
   const [checkins, setCheckins] = useState<HabitCheckin[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -99,7 +99,8 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
       subscribeTimers(async (checkedOff) => {
         if (checkedOff !== latest.current.id) return;
         const rows = await load();
-        if (rows) recordCheckin(latest.current, statusesFor([latest.current], rows, new Date())[0].progress);
+        // HabitTimerSweep shows the piece, wherever the app is.
+        if (rows) recordCheckin(latest.current, statusesFor([latest.current], rows, new Date())[0].progress, { piece: false });
       }),
     [load, recordCheckin]
   );
@@ -195,8 +196,9 @@ export default function HabitDetailScreen({ route, navigation }: Props) {
     }
     loadId.current += 1;
     setCheckins((prev) => [...(prev ?? []), data]);
-    // Not today's count, so no "done today" toast - just bring the Profile
-    // numbers and reminders up to date.
+    // Not today's count, so no "done today" toast - just the piece, and bring
+    // the Profile numbers and reminders up to date.
+    recordPiece(new Date(data.completed_at));
     refreshAccomplishments();
     refreshHabitReminders();
   }

@@ -8,6 +8,7 @@ import CalendarsCard from "../components/CalendarsCard";
 import FreshDeparturesCard from "../components/FreshDeparturesCard";
 import GoogleCalendarCard from "../components/GoogleCalendarCard";
 import MorningCheckInCard from "../components/MorningCheckInCard";
+import PuzzleCard from "../components/PuzzleCard";
 import RemovedEventsCard from "../components/RemovedEventsCard";
 import SavedPlacesCard from "../components/SavedPlacesCard";
 import WeekRecapCard from "../components/WeekRecapCard";
@@ -205,6 +206,9 @@ export default function ProfileScreen({ navigation }: Props) {
           )}
         </>
       )}
+
+      <Text style={[styles.sectionTitle, { color: sky.ink }]}>Monthly puzzle</Text>
+      <PuzzleCard onOpen={() => navigation.navigate("Passport")} />
 
       {session && (
         <>

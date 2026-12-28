@@ -148,7 +148,7 @@ export default function NewTaskScreen() {
   const [isScrollable, setIsScrollable] = useState(false);
   // Bumped when the chat changes something, so the summary rebuilds.
   const [summaryToken, setSummaryToken] = useState(0);
-  const { recordCompletion, recordCheckin, refresh: refreshAccomplishments } = useAccomplishments();
+  const { recordCompletion, recordCheckin, recordPiece, refresh: refreshAccomplishments } = useAccomplishments();
 
   useFocusEffect(
     useCallback(() => {
@@ -460,7 +460,10 @@ export default function NewTaskScreen() {
     outcome.completedTasks.forEach((task) => recordCompletion(task));
     for (const checkin of outcome.checkins) {
       if (checkin.today) recordCheckin(checkin.habit, checkin.progress);
-      else refreshAccomplishments();
+      else {
+        recordPiece(new Date(checkin.at));
+        refreshAccomplishments();
+      }
     }
     setSummaryToken((n) => n + 1);
     const changed = pending.changes.flatMap((c) => pending.snapshot.tasks.get(c.ref)?.id ?? []);

@@ -4,6 +4,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import ReminderSheet from "./ReminderSheet";
+import { useAccomplishments } from "../lib/AccomplishmentsContext";
 import {
   createReminderTask,
   fetchLinkedTasks,
@@ -45,6 +46,7 @@ export default function NotesPage({
   const navigation = useNavigation<NativeStackNavigationProp<TasksStackParamList>>();
   const { text, items } = parseNotes(value);
   // The tasks behind items with reminders. Null until they've been read.
+  const { recordCompletion, recordUncompletion } = useAccomplishments();
   const [tasks, setTasks] = useState<Map<string, TaskRow> | null>(null);
   // Which tasks have been looked for, so one not found is known to be gone.
   const [lookedUp, setLookedUp] = useState<ReadonlySet<string>>(new Set());
@@ -148,7 +150,16 @@ export default function NotesPage({
     if (!task) return;
     // Shown at once; the reload below puts it right if saving fails.
     setTasks((prev) => new Map(prev ?? []).set(task.id, { ...task, is_completed: done }));
-    const error = done ? (await completeTask(task)).error : await undoCompleteTask(task, null);
+    let error: string | null;
+    if (done) {
+      const outcome = await completeTask(task);
+      error = outcome.error;
+      // No Undo on the toast: unticking the box does that.
+      if (outcome.completed) recordCompletion(task);
+    } else {
+      error = await undoCompleteTask(task, null);
+      if (!error) recordUncompletion(task);
+    }
     if (error) Alert.alert("Couldn't update the task", error);
     loadTasks();
   }

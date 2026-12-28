@@ -1,15 +1,17 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, View } from "react-native";
 import CelebrationToast, { type Celebration } from "../components/CelebrationToast";
-import StampLanding from "../components/StampLanding";
+import PieceLanding, { type EarnedPiece } from "../components/PieceLanding";
 import { completionMessage, countToday } from "./accomplishments";
 import { undoCompleteTask } from "./completeTask";
-import { departureStamp, undoDeparture } from "./departures";
+import { undoDeparture } from "./departures";
+import { departureVerdict, VERDICT_LABEL } from "./departureTiming";
 import { isWorthCelebrating, streakLabel, type HabitProgress } from "./habits";
 import { useAuth } from "./AuthContext";
 import { fetchCompletionTimes } from "./fetchAccomplishments";
 import { refreshHabitReminders } from "./habitReminders";
-import { stampKindFor, VERDICT_LABEL, type Stamp } from "./stamps";
+import { levelFor, monthDate, monthKey, nextMonth, readSettings, sideFor } from "./puzzle";
+import { fetchPieceTimes } from "./puzzleData";
 import type { DepartureRow } from "../types/departure";
 import type { HabitCadence } from "../types/habit";
 import type { TaskRow } from "../types/task";
@@ -28,12 +30,15 @@ interface AccomplishmentsValue {
   // Call right after a habit check-in is saved, with the habit's progress
   // including it: counts toward today and shows the toast (with the streak once
   // the goal is met).
-  // `stamp: false` leaves out the stamp, for a screen that celebrates its own way.
-  recordCheckin: (habit: { title: string; cadence: HabitCadence }, progress: HabitProgress, options?: { stamp?: boolean }) => void;
+  // `piece: false` leaves out the new puzzle piece, when something else shows it.
+  recordCheckin: (habit: { title: string; cadence: HabitCadence }, progress: HabitProgress, options?: { piece?: boolean }) => void;
+  // Shows the new piece on its own, for something finished without a toast.
+  // `at` is when it counts for, if not now.
+  recordPiece: (at?: Date) => void;
   // Call after a habit check-in is removed.
   recordCheckinRemoved: () => void;
   // Call right after "I left!" is saved, with the task as it was before: shows
-  // the stamp and offers Undo.
+  // the new piece, if they were in time, and offers Undo.
   recordLeft: (departure: DepartureRow, task: TaskRow) => void;
 }
 
@@ -50,10 +55,14 @@ function startOfToday(): Date {
 export function AccomplishmentsProvider({ children }: { children: ReactNode }) {
   // Keyed on the user id, not the session object, so the count reloads when the
   // user changes rather than whenever the session object is recreated.
-  const userId = useAuth().session?.user.id ?? null;
+  const { session } = useAuth();
+  const userId = session?.user.id ?? null;
+  // A ref, so changing the difficulty doesn't remake every callback.
+  const puzzleRef = useRef(readSettings(session?.user.user_metadata));
+  puzzleRef.current = readSettings(session?.user.user_metadata);
   const [celebration, setCelebration] = useState<Celebration | null>(null);
-  // The stamp landing on screen right now.
-  const [landing, setLanding] = useState<{ id: number; stamp: Stamp } | null>(null);
+  // The puzzle piece landing on screen right now.
+  const [landing, setLanding] = useState<(EarnedPiece & { id: number }) | null>(null);
   const [undoCount, setUndoCount] = useState(0);
   // Null until loaded. A ref, not state - nothing renders it directly.
   const todayCount = useRef<number | null>(null);
@@ -64,6 +73,9 @@ export function AccomplishmentsProvider({ children }: { children: ReactNode }) {
   // Bumped on every local completion. A reload that started before one must not
   // land afterwards and overwrite the count it just added - its number is older.
   const completionGeneration = useRef(0);
+  const landingId = useRef(0);
+  // Pieces earned since one was last shown, so several at once all drop in.
+  const arriving = useRef(0);
 
   const refresh = useCallback(async () => {
     if (!userId) return;
@@ -90,16 +102,40 @@ export function AccomplishmentsProvider({ children }: { children: ReactNode }) {
     return todayCount.current;
   }, []);
 
-  const celebrate = useCallback((title: string, stamp: Stamp | null, onUndo?: () => void) => {
+  const celebrate = useCallback((title: string, onUndo?: () => void) => {
     celebrationId.current += 1;
     setCelebration({ id: celebrationId.current, title, onUndo });
-    setLanding(stamp && { id: celebrationId.current, stamp });
+  }, []);
+
+  // Drops the newest piece into the puzzle, once what earned it has been saved.
+  const landPiece = useCallback(async (at: Date = new Date()) => {
+    arriving.current += 1;
+    const id = ++landingId.current;
+    const month = monthKey(at);
+    const times = await fetchPieceTimes(monthDate(month), nextMonth(monthDate(month)));
+    // Something else was finished or undone while counting.
+    if (id !== landingId.current) return;
+    const earned = arriving.current;
+    arriving.current = 0;
+    if (!times || times.length === 0) return;
+    const side = sideFor(levelFor(puzzleRef.current, month));
+    const total = side * side;
+    const count = Math.min(times.length, total);
+    // None are new once the puzzle was already full.
+    const added = Math.max(0, Math.min(earned - Math.max(0, times.length - total), count));
+    setLanding({ id, month, side, count, added });
+  }, []);
+
+  const cancelLanding = useCallback(() => {
+    landingId.current += 1;
+    arriving.current = 0;
+    setLanding(null);
   }, []);
 
   const undo = useCallback(
     async (task: TaskRow, next: TaskRow | null) => {
       setCelebration(null);
-      setLanding(null);
+      cancelLanding();
       const error = await undoCompleteTask(task, next);
       if (error) Alert.alert("Couldn't undo", error);
       completionGeneration.current += 1;
@@ -107,7 +143,7 @@ export function AccomplishmentsProvider({ children }: { children: ReactNode }) {
       refreshHabitReminders();
       setUndoCount((n) => n + 1);
     },
-    [refresh]
+    [refresh, cancelLanding]
   );
 
   const recordCompletion = useCallback(
@@ -116,27 +152,25 @@ export function AccomplishmentsProvider({ children }: { children: ReactNode }) {
       // Whatever was completed, upcoming check-ins should stop counting it.
       refreshHabitReminders();
       if (task.type !== "task") return;
-      celebrate(
-        completionMessage(countOne()),
-        { id: task.id, kind: stampKindFor(task.title), title: task.title, at: new Date().toISOString() },
-        next === undefined ? undefined : () => undo(task, next)
-      );
+      celebrate(completionMessage(countOne()), next === undefined ? undefined : () => undo(task, next));
+      landPiece();
     },
-    [countOne, celebrate, undo]
+    [countOne, celebrate, undo, landPiece]
   );
 
   const recordCheckin = useCallback(
-    ({ title, cadence }: { title: string; cadence: HabitCadence }, progress: HabitProgress, { stamp = true } = {}) => {
+    ({ cadence }: { title: string; cadence: HabitCadence }, progress: HabitProgress, { piece = true } = {}) => {
       const count = countOne();
+      if (piece) landPiece();
+      // The toast waits for the day's last one; every one earns its piece.
       if (!isWorthCelebrating(cadence, progress)) return;
       celebrate(
         progress.met && progress.streak >= 2
           ? `🔥 ${streakLabel(cadence, progress.streak)} in a row!`
-          : completionMessage(count),
-        stamp ? { id: `${title}-${count}`, kind: stampKindFor(title), title, at: new Date().toISOString() } : null
+          : completionMessage(count)
       );
     },
-    [countOne, celebrate]
+    [countOne, celebrate, landPiece]
   );
 
   const recordUncompletion = useCallback(
@@ -154,25 +188,26 @@ export function AccomplishmentsProvider({ children }: { children: ReactNode }) {
 
   const recordLeft = useCallback(
     (departure: DepartureRow, task: TaskRow) => {
-      const stamp = departureStamp(departure);
-      celebrate(VERDICT_LABEL[stamp.verdict!], stamp, async () => {
+      const verdict = departureVerdict(new Date(departure.leaving_by), new Date(departure.left_at));
+      celebrate(VERDICT_LABEL[verdict], async () => {
         setCelebration(null);
-        setLanding(null);
+        cancelLanding();
         const error = await undoDeparture(departure, task);
         if (error) Alert.alert("Couldn't undo", error);
         setUndoCount((n) => n + 1);
       });
+      if (verdict !== "late") landPiece();
     },
-    [celebrate]
+    [celebrate, landPiece, cancelLanding]
   );
 
   return (
     <AccomplishmentsContext.Provider
-      value={{ refresh, undoCount, recordCompletion, recordUncompletion, recordCheckin, recordCheckinRemoved, recordLeft }}
+      value={{ refresh, undoCount, recordCompletion, recordUncompletion, recordCheckin, recordPiece: landPiece, recordCheckinRemoved, recordLeft }}
     >
       <View style={{ flex: 1 }}>
         {children}
-        {landing && <StampLanding key={landing.id} stamp={landing.stamp} onDone={() => setLanding(null)} />}
+        {landing && <PieceLanding key={landing.id} earned={landing} onDone={() => setLanding(null)} />}
         <CelebrationToast celebration={celebration} onDone={() => setCelebration(null)} />
       </View>
     </AccomplishmentsContext.Provider>

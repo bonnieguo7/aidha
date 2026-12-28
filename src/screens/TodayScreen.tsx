@@ -272,12 +272,12 @@ export default function TodayScreen({ navigation }: Props) {
         </Pressable>
         <View style={styles.topBarActions}>
           <Pressable
-            onPress={() => navigation.navigate("StampAlbum")}
+            onPress={() => navigation.navigate("Passport")}
             hitSlop={10}
             accessibilityRole="button"
-            accessibilityLabel="Stamp album"
+            accessibilityLabel="Puzzle and passport"
           >
-            <Ionicons name="book-outline" size={22} color={sky.ink} />
+            <Ionicons name="extension-puzzle-outline" size={22} color={sky.ink} />
           </Pressable>
           <Pressable
             onPress={goToCalendar}
