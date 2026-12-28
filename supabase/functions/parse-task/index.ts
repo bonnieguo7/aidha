@@ -1,7 +1,7 @@
 import { z } from "https://esm.sh/zod@3.23.8";
 import { corsHeaders } from "../_shared/cors.ts";
 import { describeContext, validateChanges, type ChatContext } from "../_shared/chatChanges.ts";
-import { describeToday, upcomingDays } from "../_shared/dateContext.ts";
+import { describeToday, upcomingDays, weekdayMeanings } from "../_shared/dateContext.ts";
 import { durationWithEstimate } from "../_shared/duration.ts";
 import { resolveTopic, suggestionsFor, wantsNoMoreQuestions } from "../_shared/suggestions.ts";
 
@@ -278,10 +278,10 @@ date/time reasoning in this same local frame - never convert to UTC.
 The next two weeks, for resolving weekdays - always take the date from this
 list rather than counting days yourself:
 ${upcomingDays(currentLocalDatetime).join("\n")}
-A bare weekday ("friday", "on Monday") means the next one on this list after
-today; "next <weekday>" means the same unless that day is tomorrow or the day
-after, in which case it means the one a week later. "This weekend" is the
-coming Saturday and Sunday.
+What each weekday name means. Look the date up here, for a new task exactly as
+for an event - "Friday" is never the Friday after the one listed:
+${weekdayMeanings(currentLocalDatetime).join("\n")}
+"This weekend" is the coming Saturday and Sunday.
 
 You have two tools: extract_task and ask_question. Call extract_task only once
 you have enough information to set a useful reminder. Until then, call
@@ -359,21 +359,22 @@ Rules:
   "task" (regardless of whether it ends up with a deadline, a vague
   "approximate" urgency, or no date at all), call ask_question with the
   question "How high priority is this?" and suggested_replies exactly
-  ["Low", "Normal", "High"], once you've finished resolving date/time and
+  ["Low", "Medium", "High"], once you've finished resolving date/time and
   location for it - do not call extract_task yet when you do this. The app
   shows those as buttons and sends back whichever one the user taps (or
   types instead) as a plain reply, which you then read like any other answer and map to
-  priority: "low"/"normal"/"high". Skip asking about priority only if the
+  priority: "low"/"normal"/"high" ("Medium" is priority "normal" - always
+  call it Medium when talking to the user). Skip asking about priority only if the
   user already stated a priority unprompted earlier in the conversation. Do
   NOT call it for an "event" - the event's fixed time already conveys how
   time-sensitive it is, and events don't carry a priority field. Worked
   example (no deadline) - user: "I need to clean out my garage" -> no
   date/time or urgency language at all, so date_certainty resolves to "none"
-  -> call ask_question "How high priority is this?" with the Low/Normal/High replies -> the app
+  -> call ask_question "How high priority is this?" with the Low/Medium/High replies -> the app
   replies with the user's tapped choice, e.g. "Low" -> priority: "low" -> now
   call extract_task. Worked example (has a deadline) - user: "Pay the water
   bill by Friday" -> date/time resolves to Friday, no location needed -> call
-  ask_question "How high priority is this?" with the Low/Normal/High
+  ask_question "How high priority is this?" with the Low/Medium/High
   replies -> app replies "High" -> priority: "high" -> now call extract_task.
 - Ask ONE question at a time, in one short sentence. You may add one brief,
   genuinely useful piece of context (e.g. suggesting arriving a few minutes
@@ -407,6 +408,7 @@ Rules:
     trip, flight or appointment is): leave suggested_replies empty. Only
     offer time chips when the question is about when THEY want to be
     reminded or when THEIR deadline is - a choice, not a fact.
+  Every time you offer must be later than the current local time above.
   Every option must be a finished answer. Never offer an option that just
   asks for more detail ("By a specific date", "Pick a time", "Other",
   "Custom") - the text box already covers that. And never offer a vague
@@ -439,6 +441,29 @@ Rules:
   questions), set datetime to 09:00:00 on that day with date_certainty
   "exact" and say so in confirmation_note. Never leave datetime null, or set
   it to midnight (00:00:00), when a specific day is known.
+- A reminder to ARRANGE an appointment that hasn't been made yet ("I need to
+  schedule my annual", "book a dentist appointment", "make a haircut
+  appointment", "set up my car service") is a "task" about arranging it, not
+  the appointment itself. Never ask what the appointment is for, what kind it
+  is, when it should be, or where it is - none of that is needed to remind
+  someone to book it. Title it in the user's own words ("Schedule annual"),
+  even if you're not sure what an "annual" covers, and leave location null.
+  The only time that matters is when to remind them: if they didn't say, ask
+  once, "When should I remind you?", then priority as usual. The booking rule
+  below is not for these. Worked example - user: "I need to schedule my
+  annual" -> ask_question "When should I remind you?" -> "Tomorrow at 9am"
+  -> ask_question "How high priority is this?" -> "Medium" -> extract_task
+  with type "task", title "Schedule annual", datetime tomorrow at 09:00:00,
+  location null.
+- A vague answer to a "when" question ("sometime soon", "soon", "whenever",
+  "anytime", "not sure") is still an answer: never ask about the time again.
+  With no day known: if you asked when to remind them, they do want a
+  reminder, so set datetime to tomorrow at 09:00:00, date_certainty "exact",
+  and say so in confirmation_note; for any other "when" question, datetime
+  null and date_certainty "approximate". With a day already known, choose the time yourself (today: on the hour, one to two
+  hours from now, no later than 21:00; another day: 09:00), set
+  date_certainty "exact", and say which time you chose in confirmation_note.
+  This comes before the two rules above about vague words and about 09:00.
 - For a "task" about booking, reserving, or purchasing something ahead of a
   future date (bus/train/flight tickets, restaurant reservations, event
   tickets, and the like) - the date the user gives is normally the date of
@@ -458,8 +483,8 @@ Rules:
   exact time. Worked example - user: "I need to book a bus to Boston" -> you
   ask "What date and time do you need to travel?" -> user: "Next Thursday at
   6pm", which resolves to 2026-08-27T18:00:00 -> per the priority rule above,
-  call ask_question "How high priority is this?" with the Low/Normal/High
-  replies -> app replies "Normal" -> now call extract_task with: title "Book bus to Boston (leaves
+  call ask_question "How high priority is this?" with the Low/Medium/High
+  replies -> app replies "Medium" -> now call extract_task with: title "Book bus to Boston (leaves
   Aug 27)", datetime null, booking_travel_datetime "2026-08-27T18:00:00",
   booking_lead_days 2, date_certainty "exact", requires_downtime true,
   priority "normal", confirmation_note "Great, I'll remind you a couple of
@@ -508,7 +533,7 @@ Rules:
   the priority question as usual. Leaving somewhere ("when I leave work")
   can't set off a reminder: leave remind_on_arrival false and ask what time
   instead. Worked example - user: "Remind me to print receipt when I get to
-  work" -> call ask_question "How high priority is this?" -> "Normal" ->
+  work" -> call ask_question "How high priority is this?" -> "Medium" ->
   extract_task with title "Print receipt", datetime null, date_certainty
   "none", location { raw_text: "work", place_type: "known_place" },
   remind_on_arrival true, requires_downtime true.

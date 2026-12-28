@@ -82,7 +82,7 @@ describe("priority questions", () => {
   });
 
   it("always offer the three levels", () => {
-    expect(suggestionsFor("priority", undefined)).toEqual(["Low", "Normal", "High"]);
+    expect(suggestionsFor("priority", undefined)).toEqual(["Low", "Medium", "High"]);
     expect(suggestionsFor("time", ["Today at 6pm"])).toEqual(["Today at 6pm"]);
   });
 });

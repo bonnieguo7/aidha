@@ -56,7 +56,7 @@ const PRIORITY_QUESTION = /\b(how high( a)? priority|what priority|how important
 // A priority question always has the same three answers. The model tends to
 // leave the buttons off when asking about a second or third item.
 export function suggestionsFor(topic: QuestionTopic, raw: unknown): string[] {
-  return topic === "priority" ? ["Low", "Normal", "High"] : sanitizeSuggestions(raw);
+  return topic === "priority" ? ["Low", "Medium", "High"] : sanitizeSuggestions(raw);
 }
 
 // "Just save them": the user is done answering questions.
