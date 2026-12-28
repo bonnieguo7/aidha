@@ -2,7 +2,7 @@
 export interface DepartureRow {
   id: string;
   user_id: string;
-  // Null once the task is deleted; the stamp stays.
+  // Null once the task is deleted; the departure stays.
   task_id: string | null;
   title: string;
   event_at: string;

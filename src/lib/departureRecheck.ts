@@ -3,7 +3,7 @@ import type { Coords } from "./geocoding";
 import { wantsLeavingBy } from "./leavingBy";
 import { notifyLeaveNow } from "./notifications";
 import { updateDepartureForTask } from "./scheduleDeparture";
-import { canLeave } from "./stamps";
+import { canLeave } from "./departureTiming";
 import { supabase } from "./supabase";
 import type { TaskRow } from "../types/task";
 

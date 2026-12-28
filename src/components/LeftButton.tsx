@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { ActivityIndicator, Pressable, StyleSheet, Text } from "react-native";
-import { canLeave } from "../lib/stamps";
+import { canLeave } from "../lib/departureTiming";
 import { radius, type, type Palette } from "../lib/theme";
 import { useColors, useStyles } from "../lib/useTheme";
 import { useNow } from "../lib/useNow";

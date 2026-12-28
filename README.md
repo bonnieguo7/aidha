@@ -42,13 +42,15 @@ aidha/
       savedPlaces.ts            places the user has named: home, work, "Gym"...
       departureRecheck.ts       which "leaving by" times to recalculate after a move
       constants.ts              DEPARTURE_BUFFER_MINUTES
-      stamps.ts                 stamp album rules: which stamp, postmark text, on-time verdict (pure, unit tested)
+      departureTiming.ts        whether you left on time, and when "I left!" is offered (pure, unit tested)
+      puzzle.ts                 monthly puzzle rules: cities, difficulty, pieces, jigsaw shape (pure, unit tested)
+      puzzleData.ts             counts earned pieces; saves the difficulty on the account
       departures.ts             "I left!": record/undo leaving for something
     screens/
       AuthScreen.tsx            email/password sign in/up
       NewTaskScreen.tsx          input -> parse-task -> TaskCard -> Save
       TaskListScreen.tsx         saved tasks, grouped by has-date / no-date
-      StampAlbumScreen.tsx       one page of stamps per day
+      PassportScreen.tsx         this month's puzzle and the completed cities
       EditTaskScreen.tsx         per-field edit + "Ask AI" NL edit + Leaving by
     components/
       TaskCard.tsx               structured result card, flags needs_clarification
@@ -57,7 +59,7 @@ aidha/
     types/
       task.ts                    ParsedTask (LLM output) + TaskRow (DB row)
   scripts/
-    render-stamps.mjs          draws the stamp images in assets/stamps
+    render-puzzles.mjs         paints the city puzzles in assets/puzzles
   supabase/
     migrations/
       ..._create_tasks_table.sql       tasks table + row-level security policies

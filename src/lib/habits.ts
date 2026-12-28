@@ -135,7 +135,7 @@ export function monthGrid(monthStart: Date): (Date | null)[][] {
   return weeks;
 }
 
-// Whether a check-in is worth a stamp. Something done several times a day gets
+// Whether a check-in is worth celebrating. Something done several times a day gets
 // one when the day's last is in, not for every glass of water. Each time counts
 // for a weekly or monthly habit, since those are on different days.
 export function isWorthCelebrating(cadence: HabitCadence, progress: HabitProgress): boolean {

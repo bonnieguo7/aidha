@@ -65,8 +65,7 @@ export function statusesFor(
 // The user's habits with this period's progress and streaks. Reloads whenever
 // the screen using it comes into focus, and re-plans habit reminders after each
 // load and check-in so they match what's left to do.
-// `stamp: false` checks in without the stamp.
-export function useHabits({ stamp = true }: { stamp?: boolean } = {}) {
+export function useHabits() {
   const { recordCheckin, recordCheckinRemoved, refresh: refreshAccomplishments } = useAccomplishments();
   const [habits, setHabits] = useState<HabitRow[]>([]);
   const [checkins, setCheckins] = useState<HabitCheckin[]>([]);
@@ -148,11 +147,11 @@ export function useHabits({ stamp = true }: { stamp?: boolean } = {}) {
       const nextCheckins = [...checkins, data];
       setCheckins(nextCheckins);
       const [status] = statusesFor([habit], nextCheckins, new Date());
-      recordCheckin(habit, status.progress, { stamp });
+      recordCheckin(habit, status.progress);
       syncHabitReminders(habits, nextCheckins);
       return null;
     },
-    [busyIds, checkins, habits, recordCheckin, setBusy, stamp]
+    [busyIds, checkins, habits, recordCheckin, setBusy]
   );
 
   // Takes back the most recent check-in of the current period - for a

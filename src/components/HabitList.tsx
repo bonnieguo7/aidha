@@ -25,8 +25,7 @@ export default function HabitList({
 }) {
   const colors = useColors();
   const styles = useStyles(makeStyles);
-  // Finishing one lights its trophy, which is celebration enough without a stamp.
-  const { statuses, isLoading, error, reload, checkIn, uncheck, busyIds } = useHabits({ stamp: false });
+  const { statuses, isLoading, error, reload, checkIn, uncheck, busyIds } = useHabits();
   const habitColors = habitColorsFor(
     statuses.map((s) => s.habit.id),
     habitPalettes[useSky().period]

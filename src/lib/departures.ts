@@ -1,6 +1,5 @@
 import { cancelNotification } from "./notifications";
 import { refreshLeavingNotification } from "./scheduleDeparture";
-import { departureVerdict, type Stamp } from "./stamps";
 import { supabase } from "./supabase";
 import type { DepartureRow } from "../types/departure";
 import type { TaskRow } from "../types/task";
@@ -22,17 +21,6 @@ export async function fetchDeparturesFor(tasks: TaskRow[]): Promise<DepartureRow
   return error ? null : ((data ?? []) as DepartureRow[]);
 }
 
-// Departures in [start, end). Null if they can't be read.
-export async function fetchDepartures(start: Date, end: Date): Promise<DepartureRow[] | null> {
-  const { data, error } = await supabase
-    .from("departures")
-    .select("*")
-    .gte("left_at", start.toISOString())
-    .lt("left_at", end.toISOString())
-    .order("left_at", { ascending: true });
-  return error ? null : ((data ?? []) as DepartureRow[]);
-}
-
 export async function fetchRecentDepartures(count: number): Promise<DepartureRow[] | null> {
   const { data, error } = await supabase
     .from("departures")
@@ -40,16 +28,6 @@ export async function fetchRecentDepartures(count: number): Promise<DepartureRow
     .order("left_at", { ascending: false })
     .limit(count);
   return error ? null : ((data ?? []) as DepartureRow[]);
-}
-
-export function departureStamp(departure: DepartureRow): Stamp {
-  return {
-    id: departure.id,
-    kind: "left",
-    title: departure.title,
-    at: departure.left_at,
-    verdict: departureVerdict(new Date(departure.leaving_by), new Date(departure.left_at)),
-  };
 }
 
 export interface RecordDepartureResult {
