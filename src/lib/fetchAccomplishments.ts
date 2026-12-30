@@ -1,13 +1,15 @@
+import { countedCheckins } from "./habits";
 import { fetchHabitCheckins } from "./habitsApi";
 import { supabase } from "./supabase";
 import type { HabitRow } from "../types/habit";
 import type { TaskRow } from "../types/task";
 
 // When each of the signed-in user's completed tasks and habit check-ins
-// happened, for those at or after `since`. Events never count. Null if either
+// happened, for those at or after `since`. Events never count, and nor does each
+// time of something done several times a day (see countedCheckins). Null if a
 // query fails.
 export async function fetchCompletionTimes(since: Date): Promise<string[] | null> {
-  const [tasks, checkins] = await Promise.all([
+  const [tasks, checkins, habits] = await Promise.all([
     supabase
       .from("tasks")
       .select("completed_at")
@@ -15,11 +17,16 @@ export async function fetchCompletionTimes(since: Date): Promise<string[] | null
       .eq("is_completed", true)
       .gte("completed_at", since.toISOString()),
     fetchHabitCheckins(since),
+    // Archived ones too: their past check-ins still count.
+    supabase.from("habits").select("id, cadence, target_count"),
   ]);
-  if (tasks.error || !checkins) return null;
+  if (tasks.error || !checkins || habits.error) return null;
+  const byId = new Map(
+    ((habits.data ?? []) as Pick<HabitRow, "id" | "cadence" | "target_count">[]).map((h) => [h.id, h])
+  );
   return [
     ...(tasks.data ?? []).map((row: { completed_at: string }) => row.completed_at),
-    ...checkins.map((c) => c.completed_at),
+    ...countedCheckins(checkins.map((c) => ({ ...c, habit: byId.get(c.habit_id) ?? null }))).map((c) => c.completed_at),
   ];
 }
 
@@ -36,7 +43,7 @@ export async function countUndatedCompletions(): Promise<number | null> {
   return count ?? 0;
 }
 
-// One thing the user got done: a task they checked off, or one check-in of a habit.
+// One thing the user got done: a task they checked off, or a habit check-in that counts.
 export type CompletedItem =
   | { kind: "task"; id: string; title: string; completed_at: string; task: TaskRow }
   | { kind: "habit"; id: string; title: string; completed_at: string; habit: HabitRow };
@@ -55,7 +62,7 @@ export async function fetchCompletedItems(start: Date, end: Date): Promise<Compl
       .order("completed_at", { ascending: false }),
     supabase
       .from("habit_checkins")
-      .select("id, completed_at, habit:habits(*)")
+      .select("id, habit_id, completed_at, habit:habits(*)")
       .gte("completed_at", start.toISOString())
       .lt("completed_at", end.toISOString())
       .order("completed_at", { ascending: false }),
@@ -70,7 +77,9 @@ export async function fetchCompletedItems(start: Date, end: Date): Promise<Compl
       completed_at: task.completed_at!,
       task,
     })),
-    ...((checkins.data ?? []) as unknown as { id: string; completed_at: string; habit: HabitRow | null }[])
+    ...countedCheckins(
+      (checkins.data ?? []) as unknown as { id: string; habit_id: string; completed_at: string; habit: HabitRow | null }[]
+    )
       .filter((c) => c.habit)
       .map((c) => ({ kind: "habit" as const, id: c.id, title: c.habit!.title, completed_at: c.completed_at, habit: c.habit! })),
   ];

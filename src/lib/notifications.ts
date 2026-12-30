@@ -1,5 +1,6 @@
 import * as Notifications from "expo-notifications";
 import type { TaskRow } from "../types/task";
+import { leaveReminderCoversStart } from "./leavingBy";
 import { notesPreview } from "./notes";
 import { planRepeatingTriggers, type RepeatingTrigger } from "./recurringTriggers";
 
@@ -40,12 +41,20 @@ export async function ensureNotificationPermission(): Promise<boolean> {
   return status === "granted";
 }
 
+// Gives the "time to leave" reminder its "I left!" button (see leaveAction.ts).
+export const LEAVING_CATEGORY = "leaving";
+
 function leavingContent(task: TaskRow): Notifications.NotificationContentInput {
   const where =
     task.location_raw_text && task.travel_duration_minutes != null
       ? `${task.location_raw_text} - about ${task.travel_duration_minutes} min away`
       : task.location_raw_text;
-  return { title: `Time to leave for ${task.title}`, body: reminderBody(task, where) };
+  return {
+    title: `Time to leave for ${task.title}`,
+    body: reminderBody(task, where),
+    categoryIdentifier: LEAVING_CATEGORY,
+    data: { leaveTaskId: task.id },
+  };
 }
 
 // One per task, so scheduling again replaces it - even when the app and a
@@ -100,10 +109,10 @@ export async function notifyArrived(
 // up dry cleaning" going off at 10am) - independent of scheduleLeavingNotification
 // above, which is location-based and fires *before* the event to account for
 // travel time. This one fires *at* the time itself and needs no location at
-// all. Returns null (nothing scheduled) if there's no datetime, permission was
-// denied, or the time has already passed.
+// all. Returns null (nothing scheduled) if there's no datetime, the "leaving by"
+// one covers it, permission was denied, or the time has already passed.
 export async function scheduleDueNotification(task: TaskRow): Promise<string | null> {
-  if (!task.datetime) return null;
+  if (!task.datetime || leaveReminderCoversStart(task)) return null;
 
   // A repeating item gets a notification that repeats on its own schedule, so it
   // keeps firing whether or not the user completes it or opens the app. If that

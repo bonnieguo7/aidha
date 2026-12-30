@@ -66,6 +66,15 @@ describe("fetchCompletionTimes", () => {
     expect(await fetchCompletionTimes(since)).toEqual(["2026-11-26T09:00:00.000Z", "2026-11-25T09:00:00.000Z"]);
   });
 
+  it("counts a many-times-a-day habit once, and only when its goal is met", async () => {
+    mockRows.habits = { data: [{ id: "h1", cadence: "daily", target_count: 3 }], error: null };
+    const at = (hour: number) => ({ id: `c${hour}`, habit_id: "h1", completed_at: `2026-11-25T${hour}:00:00.000Z` });
+    mockRows.habit_checkins = { data: [at(14), at(15)], error: null };
+    expect(await fetchCompletionTimes(since)).toEqual([]);
+    mockRows.habit_checkins = { data: [at(14), at(15), at(16)], error: null };
+    expect(await fetchCompletionTimes(since)).toEqual([at(16).completed_at]);
+  });
+
   it("returns null when either query fails", async () => {
     mockRows.habit_checkins = { data: null, error: { message: "boom" } };
     expect(await fetchCompletionTimes(since)).toBeNull();

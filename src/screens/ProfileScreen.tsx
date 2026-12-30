@@ -207,6 +207,19 @@ export default function ProfileScreen({ navigation }: Props) {
         </>
       )}
 
+      <Pressable
+        onPress={() => navigation.navigate("Archive")}
+        style={({ pressed }) => [styles.card, styles.linkRow, pressed && styles.pressed]}
+        accessibilityRole="button"
+      >
+        <Ionicons name="archive-outline" size={22} color={colors.accent} />
+        <View style={styles.cardHeaderText}>
+          <Text style={styles.cardTitle}>Archive</Text>
+          <Text style={styles.readout}>Finished tasks and past events</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+      </Pressable>
+
       <Text style={[styles.sectionTitle, { color: sky.ink }]}>Monthly puzzle</Text>
       <PuzzleCard onOpen={() => navigation.navigate("Passport")} />
 
@@ -394,6 +407,11 @@ const makeStyles = (colors: Palette) => StyleSheet.create({
     borderColor: colors.border,
     padding: 16,
     marginTop: 12,
+  },
+  linkRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
   },
   cardHeader: {
     flexDirection: "row",

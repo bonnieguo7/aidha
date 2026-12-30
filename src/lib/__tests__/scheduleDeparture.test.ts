@@ -30,6 +30,8 @@ const mockRoute = jest.fn();
 jest.mock("../geocoding", () => ({ geocodeLocation: (...args: unknown[]) => mockGeocode(...args) }));
 jest.mock("../travelTime", () => ({ selectTravelRoute: (...args: unknown[]) => mockRoute(...args) }));
 jest.mock("../locationPermission", () => ({ reverseGeocodeLabel: jest.fn().mockResolvedValue("Home St") }));
+const mockSyncDue = jest.fn(async (t: unknown) => t);
+jest.mock("../syncDueNotification", () => ({ syncDueNotification: (t: unknown) => mockSyncDue(t) }));
 jest.mock("../notifications", () => ({
   cancelNotification: jest.fn().mockResolvedValue(undefined),
   scheduleLeavingNotification: jest.fn().mockResolvedValue("notif-1"),
@@ -223,5 +225,35 @@ describe("updateDepartureForTask - a background recheck", () => {
     expect(mockGeocode).not.toHaveBeenCalled();
     expect(updated.travel_duration_minutes).toBe(20);
     expect(updated.resolved_address).toBe("70 Pine St");
+  });
+});
+
+describe("an event's start-time reminder", () => {
+  const found = () => {
+    mockGeocode.mockResolvedValue({ latitude: 40.7, longitude: -74.0, formattedAddress: "70 Pine St" });
+    mockRoute.mockResolvedValue({ durationMinutes: 20, directionsSummary: "Take the 4" });
+  };
+  const event = (overrides = {}) => ({ ...erroredTask(), type: "event", ...overrides }) as TaskRow;
+
+  it("is reconsidered when the event gets a time to leave", async () => {
+    found();
+    mockStored = event();
+    await updateDepartureForTask(event(), here);
+    expect(mockSyncDue).toHaveBeenCalledTimes(1);
+  });
+
+  it("comes back when the event loses it", async () => {
+    mockStored = event({ location_raw_text: null, leaving_notification_id: "notif-1" });
+    await updateDepartureForTask(mockStored, here);
+    expect(mockSyncDue).toHaveBeenCalledTimes(1);
+  });
+
+  it("is left alone when the time to leave only moves, or for a task", async () => {
+    found();
+    mockStored = event({ leaving_notification_id: "notif-1" });
+    await updateDepartureForTask(mockStored, here);
+    mockStored = erroredTask();
+    await updateDepartureForTask(erroredTask(), here);
+    expect(mockSyncDue).not.toHaveBeenCalled();
   });
 });

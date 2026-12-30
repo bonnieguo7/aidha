@@ -14,5 +14,10 @@ export function openManualForm(
   day?: Date
 ): void {
   const params: NewTabParams = { open: "manual", at: Date.now(), from, day: day?.toISOString() };
-  (navigation.getParent() as NavigationProp<ParamListBase> | undefined)?.navigate("New Task", params);
+  (navigation.getParent() as NavigationProp<ParamListBase> | undefined)?.navigate("New Task", {
+    screen: "Chat",
+    params,
+    // Back down to the chat if an edit page is open on top of it.
+    pop: true,
+  });
 }

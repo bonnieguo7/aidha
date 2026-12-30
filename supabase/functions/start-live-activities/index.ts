@@ -44,6 +44,8 @@ interface EligibleTask {
   location_raw_text: string | null;
   datetime: string;
   leaving_by: string;
+  travel_duration_minutes: number | null;
+  travel_mode: string | null;
 }
 
 // Builds a short-lived ES256 APNs auth JWT per Apple's spec. Recomputed once
@@ -78,6 +80,8 @@ async function sendPushToStart(target: PushTarget, jwt: string, task: EligibleTa
     locationLabel: task.location_raw_text,
     eventTimeIso: task.datetime,
     leavingByIso: task.leaving_by,
+    travelMinutes: task.travel_duration_minutes,
+    travelMode: task.travel_mode,
   });
 
   const body = {
@@ -87,6 +91,9 @@ async function sendPushToStart(target: PushTarget, jwt: string, task: EligibleTa
       "content-state": { name: "DepartureActivity", props },
       "attributes-type": "LiveActivityAttributes",
       attributes: {},
+      // When this passes, the phone redraws the card as "Leave now" by itself
+      // (see src/lib/liveActivity.tsx).
+      "stale-date": Math.floor(new Date(task.leaving_by).getTime() / 1000),
       alert: { title: "Time to leave soon", body: `Leaving for ${task.title} shortly` },
     },
   };
@@ -126,7 +133,7 @@ Deno.serve(async (req) => {
 
   const { data: tasks, error: tasksError } = await supabase
     .from("tasks")
-    .select("id, user_id, title, location_raw_text, datetime, leaving_by")
+    .select("id, user_id, title, location_raw_text, datetime, leaving_by, travel_duration_minutes, travel_mode")
     .gte("leaving_by", windowStart)
     .lte("leaving_by", windowEnd)
     .eq("is_completed", false)

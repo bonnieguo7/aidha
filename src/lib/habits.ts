@@ -135,6 +135,35 @@ export function monthGrid(monthStart: Date): (Date | null)[][] {
   return weeks;
 }
 
+// A check-in with what's needed to tell whether it counts.
+export interface CountableCheckin {
+  habit_id: string;
+  completed_at: string;
+  habit: { cadence: HabitCadence; target_count: number } | null;
+}
+
+// The check-ins that count as something done, for totals and puzzle pieces. For
+// something done several times a day ("8 cups of water") that's one a day, the
+// one that reached the goal, and none if it wasn't reached. Otherwise it's all.
+export function countedCheckins<T extends CountableCheckin>(checkins: T[]): T[] {
+  const counted: T[] = [];
+  const days = new Map<string, T[]>();
+  for (const checkin of checkins) {
+    if (checkin.habit?.cadence !== "daily" || checkin.habit.target_count <= 1) {
+      counted.push(checkin);
+      continue;
+    }
+    const key = `${checkin.habit_id} ${dayKey(new Date(checkin.completed_at))}`;
+    days.set(key, [...(days.get(key) ?? []), checkin]);
+  }
+  for (const day of days.values()) {
+    day.sort((a, b) => Date.parse(a.completed_at) - Date.parse(b.completed_at));
+    const reached = day[day[0].habit!.target_count - 1];
+    if (reached) counted.push(reached);
+  }
+  return counted;
+}
+
 // Whether a check-in is worth celebrating. Something done several times a day gets
 // one when the day's last is in, not for every glass of water. Each time counts
 // for a weekly or monthly habit, since those are on different days.

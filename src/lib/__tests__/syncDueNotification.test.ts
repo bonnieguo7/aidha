@@ -1,5 +1,6 @@
 import { recurringMarker } from "../notifications";
-import { syncDueNotification } from "../syncDueNotification";
+import { leaveReminderCoversStart } from "../leavingBy";
+import { dropCoveredReminders, syncDueNotification } from "../syncDueNotification";
 import type { TaskRow } from "../../types/task";
 
 let mockStored: TaskRow;
@@ -83,5 +84,27 @@ describe("syncDueNotification", () => {
 
     expect(mockCancel).toHaveBeenCalledWith("recurring:task-1");
     expect(updated.datetime_notification_id).toBe("one-shot-id");
+  });
+});
+
+describe("events with a time to leave", () => {
+  const event = { type: "event", leaving_notification_id: "leaving:task-1" } as Partial<TaskRow>;
+
+  it("don't need a reminder at the start too", () => {
+    expect(leaveReminderCoversStart(makeTask(event))).toBe(true);
+  });
+
+  it("keep it without a time to leave, when repeating, and so do tasks", () => {
+    expect(leaveReminderCoversStart(makeTask({ ...event, leaving_notification_id: null }))).toBe(false);
+    expect(leaveReminderCoversStart(makeTask({ ...event, recurring_frequency: "weekly" }))).toBe(false);
+    expect(leaveReminderCoversStart(makeTask({ ...event, type: "task" }))).toBe(false);
+  });
+
+  it("lose a start reminder that was already scheduled", async () => {
+    mockStored = makeTask({ ...event, datetime_notification_id: "old" });
+    mockSchedule.mockResolvedValue(null);
+    const [updated] = await dropCoveredReminders([mockStored]);
+    expect(mockCancel).toHaveBeenCalledWith("old");
+    expect(updated.datetime_notification_id).toBeNull();
   });
 });

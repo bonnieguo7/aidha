@@ -33,6 +33,7 @@ import { useHabits } from "../lib/useHabits";
 import { getCurrentUserLocation } from "../lib/locationPermission";
 import { completeTask } from "../lib/completeTask";
 import { ensureRecurringReminders } from "../lib/ensureRecurringReminders";
+import { dropCoveredReminders } from "../lib/syncDueNotification";
 import { itemEnd } from "../lib/duration";
 import { groupFlexibleByPriority } from "../lib/priorityTiers";
 import { refreshUpcomingDepartures } from "../lib/refreshUpcomingDepartures";
@@ -143,7 +144,9 @@ export default function TodayScreen({ navigation }: Props) {
       return [];
     }
 
-    const active = await ensureRecurringReminders(await archivePastEvents((data ?? []) as TaskRow[]));
+    const active = await dropCoveredReminders(
+      await ensureRecurringReminders(await archivePastEvents((data ?? []) as TaskRow[]))
+    );
     const refreshed = await refreshUpcomingDepartures(active);
     setAllTasks(refreshed);
     return refreshed;

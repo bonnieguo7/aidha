@@ -11,7 +11,7 @@ import { useAuth } from "./AuthContext";
 import { fetchCompletionTimes } from "./fetchAccomplishments";
 import { refreshHabitReminders } from "./habitReminders";
 import { levelFor, monthDate, monthKey, nextMonth, readSettings, sideFor } from "./puzzle";
-import { fetchPieceTimes } from "./puzzleData";
+import { checkinEarnedPiece, fetchPieceTimes } from "./puzzleData";
 import type { DepartureRow } from "../types/departure";
 import type { HabitCadence } from "../types/habit";
 import type { TaskRow } from "../types/task";
@@ -31,10 +31,10 @@ interface AccomplishmentsValue {
   // including it: counts toward today and shows the toast (with the streak once
   // the goal is met).
   // `piece: false` leaves out the new puzzle piece, when something else shows it.
-  recordCheckin: (habit: { title: string; cadence: HabitCadence }, progress: HabitProgress, options?: { piece?: boolean }) => void;
-  // Shows the new piece on its own, for something finished without a toast.
-  // `at` is when it counts for, if not now.
-  recordPiece: (at?: Date) => void;
+  recordCheckin: (habit: { id: string; title: string; cadence: HabitCadence }, progress: HabitProgress, options?: { piece?: boolean }) => void;
+  // Shows a habit's new piece on its own, for a check-in without a toast - if it
+  // earned one. `at` is when it counts for, if not now.
+  recordHabitPiece: (habitId: string, at?: Date) => void;
   // Call after a habit check-in is removed.
   recordCheckinRemoved: () => void;
   // Call right after "I left!" is saved, with the task as it was before: shows
@@ -126,6 +126,14 @@ export function AccomplishmentsProvider({ children }: { children: ReactNode }) {
     setLanding({ id, month, side, count, added });
   }, []);
 
+  // A habit's check-in earns one only if it completed the day's count.
+  const recordHabitPiece = useCallback(
+    async (habitId: string, at: Date = new Date()) => {
+      if (await checkinEarnedPiece(habitId, at)) landPiece(at);
+    },
+    [landPiece]
+  );
+
   const cancelLanding = useCallback(() => {
     landingId.current += 1;
     arriving.current = 0;
@@ -159,18 +167,19 @@ export function AccomplishmentsProvider({ children }: { children: ReactNode }) {
   );
 
   const recordCheckin = useCallback(
-    ({ cadence }: { title: string; cadence: HabitCadence }, progress: HabitProgress, { piece = true } = {}) => {
-      const count = countOne();
-      if (piece) landPiece();
-      // The toast waits for the day's last one; every one earns its piece.
+    ({ id, cadence }: { id: string; title: string; cadence: HabitCadence }, progress: HabitProgress, { piece = true } = {}) => {
+      if (piece) recordHabitPiece(id);
+      // Something done several times a day counts, and gets its toast, once the
+      // last one is in.
       if (!isWorthCelebrating(cadence, progress)) return;
+      const count = countOne();
       celebrate(
         progress.met && progress.streak >= 2
           ? `🔥 ${streakLabel(cadence, progress.streak)} in a row!`
           : completionMessage(count)
       );
     },
-    [countOne, celebrate, landPiece]
+    [countOne, celebrate, recordHabitPiece]
   );
 
   const recordUncompletion = useCallback(
@@ -203,7 +212,7 @@ export function AccomplishmentsProvider({ children }: { children: ReactNode }) {
 
   return (
     <AccomplishmentsContext.Provider
-      value={{ refresh, undoCount, recordCompletion, recordUncompletion, recordCheckin, recordPiece: landPiece, recordCheckinRemoved, recordLeft }}
+      value={{ refresh, undoCount, recordCompletion, recordUncompletion, recordCheckin, recordHabitPiece, recordCheckinRemoved, recordLeft }}
     >
       <View style={{ flex: 1 }}>
         {children}

@@ -1,3 +1,4 @@
+import { leaveReminderCoversStart } from "./leavingBy";
 import { cancelNotification, scheduleDueNotification } from "./notifications";
 import { supabase } from "./supabase";
 import type { TaskRow } from "../types/task";
@@ -27,4 +28,12 @@ export async function syncDueNotification(task: TaskRow): Promise<TaskRow> {
 
   const notificationId = await scheduleDueNotification(task);
   return applyPatch(task, { datetime_notification_id: notificationId });
+}
+
+// Cancels start-time reminders already on the phone for events that have a "time
+// to leave" one, such as those saved before events stopped getting both.
+export async function dropCoveredReminders(rows: TaskRow[]): Promise<TaskRow[]> {
+  return Promise.all(
+    rows.map((t) => (t.datetime_notification_id && leaveReminderCoversStart(t) ? syncDueNotification(t) : t))
+  );
 }

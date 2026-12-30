@@ -109,7 +109,6 @@ function TaskListStackNavigator() {
     <TaskListStack.Navigator screenOptions={screenOptions}>
       <TaskListStack.Screen name="TaskList" component={TaskListScreen} options={{ title: "Schedule" }} />
       <TaskListStack.Screen name="DaySchedule" component={DayScheduleScreen} options={{ title: "Day View" }} />
-      <TaskListStack.Screen name="Archive" component={ArchiveScreen} />
       <TaskListStack.Screen name="EditTask" component={EditTaskScreen} />
       <TaskListStack.Screen name="CalendarEvent" component={CalendarEventScreen} options={{ title: "Event" }} />
     </TaskListStack.Navigator>
@@ -143,10 +142,24 @@ function ProfileStackNavigator() {
         options={({ route }) => ({ title: route.params.title })}
       />
       <ProfileStack.Screen name="Passport" component={PassportScreen} />
+      <ProfileStack.Screen name="Archive" component={ArchiveScreen} />
       <ProfileStack.Screen name="EditTask" component={EditTaskScreen} />
       <ProfileStack.Screen name="CalendarEvent" component={CalendarEventScreen} options={{ title: "Event" }} />
       <ProfileStack.Screen name="HabitDetail" component={HabitDetailScreen} />
     </ProfileStack.Navigator>
+  );
+}
+
+const ChatStack = createNativeStackNavigator<TasksStackParamList>();
+
+// The chat has its own stack, so Back from what it just saved returns to it.
+function ChatStackNavigator() {
+  const screenOptions = useScreenOptions();
+  return (
+    <ChatStack.Navigator screenOptions={screenOptions}>
+      <ChatStack.Screen name="Chat" component={NewTaskScreen} options={{ title: "Ask Aidha" }} />
+      <ChatStack.Screen name="EditTask" component={EditTaskScreen} />
+    </ChatStack.Navigator>
   );
 }
 
@@ -162,7 +175,11 @@ function AppNavigator() {
 
   // A tapped check-in or morning debrief opens the chat.
   useNudgeTaps(isNavigationReady && Boolean(session), (open) => {
-    (navigationRef.navigate as (name: string, params: object) => void)("New Task", { open, at: Date.now() });
+    (navigationRef.navigate as (name: string, params: object) => void)("New Task", {
+      screen: "Chat",
+      params: { open, at: Date.now() },
+      pop: true,
+    });
   });
 
   const userId = session?.user.id;
@@ -218,7 +235,12 @@ function AppNavigator() {
         <Tab.Screen name="Today" component={TodayStackNavigator} options={{ headerShown: false }} />
         {/* Holds tasks and events; the route keeps its old name. */}
         <Tab.Screen name="Tasks" component={TaskListStackNavigator} options={{ headerShown: false, tabBarLabel: "Schedule" }} />
-        <Tab.Screen name="New Task" component={NewTaskScreen} options={{ tabBarLabel: "New", headerTitle: "Ask Aidha" }} />
+        {/* Leaving the tab closes the edit page, so it always comes back to the chat. */}
+        <Tab.Screen
+          name="New Task"
+          component={ChatStackNavigator}
+          options={{ tabBarLabel: "New", headerShown: false, popToTopOnBlur: true }}
+        />
         <Tab.Screen name="Habits" component={HabitsStackNavigator} options={{ headerShown: false }} />
         <Tab.Screen name="Profile" component={ProfileStackNavigator} options={{ headerShown: false }} />
       </Tab.Navigator>

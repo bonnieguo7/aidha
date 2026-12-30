@@ -6,6 +6,7 @@ import { computeLeavingBy, wantsLeavingBy } from "./leavingBy";
 import { shouldRestartLiveActivity } from "./liveActivityRestart";
 import { fetchSavedPlaces, findSavedPlace } from "./savedPlaces";
 import { supabase } from "./supabase";
+import { syncDueNotification } from "./syncDueNotification";
 import { selectTravelRoute } from "./travelTime";
 import type { TaskRow } from "../types/task";
 
@@ -69,6 +70,19 @@ export async function refreshLeavingNotification(task: TaskRow): Promise<TaskRow
   return applyPatch(task, { leaving_notification_id: notificationId });
 }
 
+// computeDeparture, then keeps the start-time reminder in step: an event drops
+// it on getting a "time to leave" reminder, and gets it back on losing that one.
+export async function updateDepartureForTask(
+  task: TaskRow,
+  userLocation: Coords,
+  options: { isRecheck?: boolean } = {}
+): Promise<TaskRow> {
+  const updated = await computeDeparture(task, userLocation, options);
+  const hadOne = Boolean(task.leaving_notification_id);
+  const hasOne = Boolean(updated.leaving_notification_id);
+  return updated.type === "event" && hadOne !== hasOne ? syncDueNotification(updated) : updated;
+}
+
 // Recomputes (or clears) a task's "leaving by" departure reminder: geocodes the
 // location, estimates travel time, derives leavingBy, and (re)schedules the local
 // notification - never leaving an orphaned one behind. Safe to call after any
@@ -78,7 +92,7 @@ export async function refreshLeavingNotification(task: TaskRow): Promise<TaskRow
 // `isRecheck` is for updating a time in the background, where requests often
 // fail and nobody is looking: a failure then leaves the task and its reminder as
 // they were, and the place already found is kept rather than looked up again.
-export async function updateDepartureForTask(
+async function computeDeparture(
   task: TaskRow,
   userLocation: Coords,
   { isRecheck = false }: { isRecheck?: boolean } = {}

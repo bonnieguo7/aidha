@@ -1,6 +1,8 @@
 // The monthly puzzle's rules. A new city each month, and a piece of it for each
-// task, habit check-in and on-time departure. Pieces aren't stored - they're
-// counted from what was done, so undoing something takes its piece back.
+// task, habit check-in and on-time departure - except that something done several
+// times a day ("8 cups of water") earns one piece, when the day's last is in.
+// Pieces aren't stored - they're counted from what was done, so undoing
+// something takes its piece back.
 
 export type Level = "easy" | "medium" | "hard";
 

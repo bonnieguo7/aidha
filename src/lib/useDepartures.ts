@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { useAccomplishments } from "./AccomplishmentsContext";
 import { departureFor, fetchDeparturesFor, recordDeparture } from "./departures";
+import { dismissDepartureCard } from "./liveActivity";
 import type { DepartureRow } from "../types/departure";
 import type { TaskRow } from "../types/task";
 
@@ -46,6 +47,7 @@ export function useDepartures(tasks: TaskRow[]) {
       loadId.current += 1; // A read already under way would come back without it.
       setDepartures((prev) => [...(prev ?? []), departure]);
       recordLeft(departure, task);
+      dismissDepartureCard(task.leaving_by);
     },
     [recordLeft]
   );
