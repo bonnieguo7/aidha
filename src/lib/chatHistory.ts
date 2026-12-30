@@ -70,6 +70,21 @@ export function referencedTaskIds(messages: ChatMessage[]): string[] {
   return [...new Set(messages.flatMap((m) => m.taskIds ?? []))];
 }
 
+// Where the message sent at `at` falls in what the AI is sent, or null once its
+// request is finished. `turns` and `openFrom` are what toTurns returned.
+export function turnOf(
+  messages: ChatMessage[],
+  at: string,
+  turns: ConversationTurn[],
+  openFrom: number
+): number | null {
+  const index = messages.findIndex((m) => m.role === "user" && m.at === at);
+  if (index < 0) return null;
+  // toTurns may have put a line in front.
+  const turn = index + turns.length - messages.length;
+  return turn >= openFrom ? turn : null;
+}
+
 // What the AI is sent. `refOf` gives a task's ref in the list sent alongside;
 // `openFrom` is where the current request starts.
 export function toTurns(

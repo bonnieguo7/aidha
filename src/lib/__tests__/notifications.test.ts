@@ -175,6 +175,8 @@ describe("notes in reminder text", () => {
     expect(mockSchedule.mock.calls[0][0].content).toEqual({
       title: "Time to leave for Water plants",
       body: "JFK - about 45 min away\nNotes: Passport, Charger",
+      categoryIdentifier: "leaving",
+      data: { leaveTaskId: "task-1" },
     });
   });
 });

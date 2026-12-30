@@ -1,10 +1,13 @@
 import type { ExternalEvent } from "../lib/externalEvents";
+import type { NewTabParams } from "../lib/openManualForm";
 import type { HabitRow } from "../types/habit";
 import type { TaskRow } from "../types/task";
 
 // Shared by the "Today" and "Tasks" tabs, which each register their own list
 // screen plus this same EditTask route.
 export type TasksStackParamList = {
+  // The New tab's first screen.
+  Chat: NewTabParams | undefined;
   TodayList: undefined;
   // This month's puzzle and the completed ones.
   Passport: undefined;

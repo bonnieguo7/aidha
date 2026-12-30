@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import {
   ActivityIndicator,
   Alert,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -27,6 +28,7 @@ import {
   sittingStart,
   stampLabel,
   toTurns,
+  turnOf,
   type ChatMessage,
 } from "../lib/chatHistory";
 import { loadChatHistory, saveChatHistory } from "../lib/chatHistoryStore";
@@ -59,6 +61,7 @@ import PendingTaskFields from "../components/PendingTaskFields";
 import PlaceMatchPicker from "../components/PlaceMatchPicker";
 import SkyScreen from "../components/SkyScreen";
 import { useSky } from "../lib/SkyContext";
+import { canPickScreenshot, pickScreenshot, type Screenshot } from "../lib/screenshot";
 import { skyChip } from "../lib/sky";
 
 const OPENING_QUESTION = "What's on your mind?";
@@ -79,8 +82,6 @@ export default function NewTaskScreen() {
   const colors = useColors();
   const styles = useStyles(makeStyles);
   const { session } = useAuth();
-  // This tab sits beside the Today/Tasks stacks rather than inside one, so
-  // reaching a task's detail screen is a cross-navigator call (see openSavedTask).
   const navigation = useNavigation<NavigationProp<ParamListBase>>();
   // Kept on the phone between visits.
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -101,6 +102,14 @@ export default function NewTaskScreen() {
     if (userId && isLoaded) saveChatHistory(userId, messages);
   }, [userId, isLoaded, messages]);
   const [draft, setDraft] = useState("");
+  // A screenshot picked but not sent yet.
+  const [attached, setAttached] = useState<Screenshot | null>(null);
+  const [isPicking, setIsPicking] = useState(false);
+  // The one sent with the request in progress, which goes with each of its
+  // messages so follow-up questions can still be answered from it.
+  const sentShot = useRef<{ at: string; shot: Screenshot } | null>(null);
+  // Thumbnails for the chat. Not kept once the app closes.
+  const shotUris = useRef(new Map<string, string>());
   const [isSending, setIsSending] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   // What's waiting to be saved: usually one, more when a message named several.
@@ -148,7 +157,7 @@ export default function NewTaskScreen() {
   const [isScrollable, setIsScrollable] = useState(false);
   // Bumped when the chat changes something, so the summary rebuilds.
   const [summaryToken, setSummaryToken] = useState(0);
-  const { recordCompletion, recordCheckin, recordPiece, refresh: refreshAccomplishments } = useAccomplishments();
+  const { recordCompletion, recordCheckin, recordHabitPiece, refresh: refreshAccomplishments } = useAccomplishments();
 
   useFocusEffect(
     useCallback(() => {
@@ -369,6 +378,9 @@ export default function NewTaskScreen() {
       const snapshot = await loadChatSnapshot(referencedTaskIds(nextMessages)).catch(() => null);
       const refs = new Map(snapshot ? [...snapshot.tasks].map(([ref, task]) => [task.id, ref]) : []);
       const { turns, openFrom } = toTurns(nextMessages, (id) => refs.get(id), new Date());
+      const sent = sentShot.current;
+      const shotTurn = sent ? turnOf(nextMessages, sent.at, turns, openFrom) : null;
+      if (shotTurn === null) sentShot.current = null;
       const { data, error: fnError } = await supabase.functions.invoke("parse-task", {
         body: {
           messages: turns,
@@ -377,6 +389,9 @@ export default function NewTaskScreen() {
           current_datetime: localIsoNow(),
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           ...(snapshot ? { context: snapshot.context } : {}),
+          ...(sent && shotTurn !== null
+            ? { image: { data: sent.shot.base64, media_type: "image/jpeg", turn: shotTurn } }
+            : {}),
         },
       });
 
@@ -425,13 +440,39 @@ export default function NewTaskScreen() {
     }
   }
 
-  function handleSend() {
-    if (!draft.trim()) return;
-    if (result) {
-      sendResultChange(draft.trim());
+  async function handleAttach() {
+    if (isPicking) return;
+    if (!canPickScreenshot()) {
+      setError("Adding screenshots needs the latest version of the app.");
       return;
     }
-    const nextMessages = addMessage(messages, { role: "user", content: draft.trim() });
+    setError(null);
+    setIsPicking(true);
+    try {
+      const shot = await pickScreenshot();
+      if (shot) setAttached(shot);
+    } catch {
+      setError("Couldn't open that picture. Please try another.");
+    } finally {
+      setIsPicking(false);
+    }
+  }
+
+  function handleSend() {
+    const text = draft.trim();
+    if (!text && !attached) return;
+    if (result) {
+      sendResultChange(text);
+      return;
+    }
+    const content = !attached ? text : text ? `Screenshot: ${text}` : "Screenshot";
+    const nextMessages = addMessage(messages, { role: "user", content });
+    if (attached) {
+      const { at } = nextMessages[nextMessages.length - 1];
+      sentShot.current = { at, shot: attached };
+      shotUris.current.set(at, attached.uri);
+      setAttached(null);
+    }
     setMessages(nextMessages);
     setDraft("");
     sendMessages(nextMessages);
@@ -440,6 +481,7 @@ export default function NewTaskScreen() {
   function handleSuggestionSelect(suggestion: string) {
     questionId.current += 1;
     setIsFindingPlaces(false);
+    setAttached(null);
     const nextMessages = addMessage(messages, { role: "user", content: suggestion });
     setMessages(nextMessages);
     setDraft("");
@@ -461,7 +503,7 @@ export default function NewTaskScreen() {
     for (const checkin of outcome.checkins) {
       if (checkin.today) recordCheckin(checkin.habit, checkin.progress);
       else {
-        recordPiece(new Date(checkin.at));
+        recordHabitPiece(checkin.habit.id, new Date(checkin.at));
         refreshAccomplishments();
       }
     }
@@ -560,12 +602,9 @@ export default function NewTaskScreen() {
     return saved;
   }
 
-  // Opens the saved task's detail screen. It lives in the Tasks tab's stack
-  // (initial: false keeps the Tasks list underneath, so Back returns to the list
-  // with the new task in it). The reset above means coming back to this tab
-  // later starts a fresh conversation.
+  // Opens the saved task's detail screen on top of the chat, so Back returns here.
   function openSavedTask(task: TaskRow) {
-    navigation.navigate("Tasks", { screen: "EditTask", params: { task }, initial: false });
+    navigation.navigate("EditTask", { task });
   }
 
   // Drops whatever is half done. The conversation itself stays.
@@ -577,6 +616,8 @@ export default function NewTaskScreen() {
     foundPlaces.current.clear();
     placeLookups.current.clear();
     setDraft("");
+    setAttached(null);
+    sentShot.current = null;
     setError(null);
     setSuggestions([]);
     setIsFindingPlaces(false);
@@ -721,7 +762,7 @@ export default function NewTaskScreen() {
   }
 
   // A place still being looked up would be saved, or changed, half known.
-  const canSend = Boolean(draft.trim()) && !isSending && !isSaving && !isFindingPlace;
+  const canSend = (Boolean(draft.trim()) || Boolean(attached)) && !isSending && !isSaving && !isFindingPlace;
   const showSuggestions = (suggestions.length > 0 || isFindingPlaces) && !isSending;
 
   // Earlier sittings are above the summary; this one carries on below it.
@@ -776,8 +817,10 @@ export default function NewTaskScreen() {
   }
 
   function bubble(message: ChatMessage) {
+    const picture = message.role === "user" ? shotUris.current.get(message.at) : undefined;
     return message.role === "user" ? (
       <View style={[styles.bubble, styles.bubbleUser]}>
+        {picture && <Image source={{ uri: picture }} style={styles.bubbleShot} accessibilityLabel="Your screenshot" />}
         <Text style={styles.bubbleTextUser} selectable>{message.content}</Text>
       </View>
     ) : (
@@ -1154,10 +1197,41 @@ export default function NewTaskScreen() {
               </Pressable>
             </View>
           )}
+          {attached && !result && (
+            <View style={styles.attachment}>
+              <Image source={{ uri: attached.uri }} style={styles.attachmentShot} accessibilityLabel="Screenshot to send" />
+              <Text style={styles.attachmentText}>Ready to read. Add a note, or just send.</Text>
+              <Pressable
+                onPress={() => setAttached(null)}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Remove screenshot"
+              >
+                <Ionicons name="close-circle" size={22} color={colors.textMuted} />
+              </Pressable>
+            </View>
+          )}
           <View style={styles.inputBar}>
+            {/* Away while there's a draft, when messages are changes to it. */}
+            {!result && (
+              <Pressable
+                onPress={handleAttach}
+                disabled={isPicking || isSending}
+                style={[styles.attachButton, isSending && styles.buttonDisabled]}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel="Add a screenshot"
+              >
+                {isPicking ? (
+                  <ActivityIndicator size="small" color={colors.textSecondary} />
+                ) : (
+                  <Ionicons name="image-outline" size={24} color={colors.textSecondary} />
+                )}
+              </Pressable>
+            )}
             <TextInput
               style={styles.replyInput}
-              placeholder={result ? (resultTurns.length > 0 ? "Reply..." : batch.length > 1 ? `Change ${result.title}…` : "e.g. Make it 6pm") : suggestions.length > 0 ? "Or type your own..." : current.length === 0 ? "e.g. Dentist Friday at 3" : "Reply..."}
+              placeholder={attached ? "Add a note (optional)" : result ? (resultTurns.length > 0 ? "Reply..." : batch.length > 1 ? `Change ${result.title}…` : "e.g. Make it 6pm") : suggestions.length > 0 ? "Or type your own..." : current.length === 0 ? "e.g. Dentist Friday at 3" : "Reply..."}
               placeholderTextColor={colors.textMuted}
               value={draft}
               onChangeText={setDraft}
@@ -1304,6 +1378,38 @@ const makeStyles = (colors: Palette) => StyleSheet.create({
     // no breathing room.
     paddingBottom: 20,
     backgroundColor: colors.surface,
+  },
+  attachButton: {
+    width: 32,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 8,
+  },
+  attachment: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    backgroundColor: colors.surface,
+  },
+  attachmentShot: {
+    width: 44,
+    height: 60,
+    borderRadius: radius.small,
+    backgroundColor: colors.background,
+  },
+  attachmentText: {
+    flex: 1,
+    fontSize: type.caption,
+    color: colors.textSecondary,
+  },
+  bubbleShot: {
+    width: 120,
+    height: 180,
+    borderRadius: radius.small,
+    marginBottom: 6,
   },
   replyInput: {
     flex: 1,

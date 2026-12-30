@@ -33,6 +33,7 @@ import { completeTask } from "../lib/completeTask";
 import { deleteTask } from "../lib/deleteTask";
 import { isInProgress, isPastEvent } from "../lib/duration";
 import { ensureRecurringReminders } from "../lib/ensureRecurringReminders";
+import { dropCoveredReminders } from "../lib/syncDueNotification";
 import { coveredDays, isEventOver, withoutDuplicates } from "../lib/externalEvents";
 import { dayKey } from "../lib/habits";
 import { openManualForm } from "../lib/openManualForm";
@@ -111,7 +112,9 @@ export default function TaskListScreen({ navigation }: Props) {
       return;
     }
     setError(null);
-    const active = await ensureRecurringReminders(await archivePastEvents((data ?? []) as TaskRow[]));
+    const active = await dropCoveredReminders(
+      await ensureRecurringReminders(await archivePastEvents((data ?? []) as TaskRow[]))
+    );
     setOpen(await refreshUpcomingDepartures(active));
   }
 
@@ -204,7 +207,6 @@ export default function TaskListScreen({ navigation }: Props) {
 
   // --- Acting on a row ---
 
-  const openArchive = useCallback(() => navigation.navigate("Archive"), [navigation]);
   // Starts on the day being looked at. Today is what's shown to begin with, so
   // it doesn't count as choosing one.
   const pickedKey = dayKey(pickedDay);
@@ -215,30 +217,13 @@ export default function TaskListScreen({ navigation }: Props) {
     [navigation, hasChosenDay, pickedKey]
   );
   useLayoutEffect(() => {
-    // A bare icon, like the ones at the top of Today.
-    const archive = (
-      <Pressable
-        onPress={openArchive}
-        style={({ pressed }) => [styles.headerAction, pressed && styles.pressed]}
-        hitSlop={10}
-        accessibilityRole="button"
-        accessibilityLabel="Archive"
-      >
-        <Ionicons name="archive-outline" size={22} color={sky.ink} />
-      </Pressable>
-    );
-    const actions = (
-      <View style={styles.headerActions}>
-        <AddButton onPress={addByHand} />
-        {archive}
-      </View>
-    );
+    const actions = <AddButton onPress={addByHand} />;
     navigation.setOptions({
       headerRight: () => actions,
       // iOS 26 otherwise draws a glass circle behind header buttons.
       unstable_headerRightItems: () => [{ type: "custom", element: actions, hidesSharedBackground: true }],
     });
-  }, [navigation, openArchive, addByHand, sky.ink]);
+  }, [navigation, addByHand]);
 
   // Resolves to false if it couldn't be saved.
   async function handleToggle(task: TaskRow): Promise<boolean> {
@@ -442,14 +427,6 @@ export default function TaskListScreen({ navigation }: Props) {
 }
 
 const makeStyles = (colors: Palette) => StyleSheet.create({
-  headerActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-  },
-  headerAction: {
-    padding: 4,
-  },
   pressed: {
     opacity: 0.5,
   },

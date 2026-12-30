@@ -1,4 +1,6 @@
 import { departureVerdict } from "./departureTiming";
+import { countedCheckins, dayKey, type CountableCheckin } from "./habits";
+import { fetchHabitCheckins } from "./habitsApi";
 import type { PuzzleSettings } from "./puzzle";
 import { supabase } from "./supabase";
 
@@ -18,8 +20,20 @@ async function allRows<T>(query: Query): Promise<T[] | null> {
   }
 }
 
+// Whether a habit just checked off on `day` earned a piece: always, unless it's
+// done several times a day and this wasn't the last of them.
+export async function checkinEarnedPiece(habitId: string, day: Date): Promise<boolean> {
+  const { data: habit, error } = await supabase.from("habits").select("cadence, target_count").eq("id", habitId).single();
+  if (error || !habit) return false;
+  if (habit.cadence !== "daily" || habit.target_count <= 1) return true;
+  const start = new Date(day.getFullYear(), day.getMonth(), day.getDate());
+  const rows = await fetchHabitCheckins(start, habitId);
+  if (!rows) return false;
+  return rows.filter((c) => dayKey(new Date(c.completed_at)) === dayKey(day)).length === habit.target_count;
+}
+
 // When each puzzle piece in [start, end) was earned: a task ticked off, a habit
-// check-in, or leaving on time. Null if any of them can't be read.
+// check-in (see countedCheckins), or leaving on time. Null if any of them can't be read.
 export async function fetchPieceTimes(start: Date, end: Date): Promise<string[] | null> {
   const from = start.toISOString();
   const to = end.toISOString();
@@ -36,10 +50,10 @@ export async function fetchPieceTimes(start: Date, end: Date): Promise<string[] 
         .order("id")
         .range(a, b)
     ),
-    allRows<{ completed_at: string }>((a, b) =>
+    allRows<CountableCheckin>((a, b) =>
       supabase
         .from("habit_checkins")
-        .select("completed_at")
+        .select("habit_id, completed_at, habit:habits(cadence, target_count)")
         .gte("completed_at", from)
         .lt("completed_at", to)
         .order("completed_at")
@@ -60,7 +74,7 @@ export async function fetchPieceTimes(start: Date, end: Date): Promise<string[] 
   if (!tasks || !checkins || !departures) return null;
   return [
     ...tasks.map((t) => t.completed_at),
-    ...checkins.map((c) => c.completed_at),
+    ...countedCheckins(checkins).map((c) => c.completed_at),
     ...departures
       .filter((d) => departureVerdict(new Date(d.leaving_by), new Date(d.left_at)) !== "late")
       .map((d) => d.left_at),

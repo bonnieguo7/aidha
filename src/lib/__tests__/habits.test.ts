@@ -14,6 +14,7 @@ import { changedFields,
   progressLabel,
   reminderBody,
   streakLabel,
+  countedCheckins,
 } from "../habits";
 
 // Local wall-clock. Nov 26 2026 is a Thursday.
@@ -222,4 +223,33 @@ it("celebrates a several-times-a-day habit only once it's done", () => {
   expect(isWorthCelebrating("daily", at(8, 8))).toBe(true);
   expect(isWorthCelebrating("daily", at(1, 1))).toBe(true);
   expect(isWorthCelebrating("weekly", at(1, 3))).toBe(true);
+});
+
+describe("countedCheckins", () => {
+  const times = (checkins: Parameters<typeof countedCheckins>[0]) => countedCheckins(checkins).map((c) => c.completed_at);
+  const water = { cadence: "daily" as const, target_count: 8 };
+  const cups = (day: number, count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      habit_id: "water",
+      completed_at: new Date(2026, 11, day, 8 + i).toISOString(),
+      habit: water,
+    }));
+
+  it("counts a day's cups once, when the last is in", () => {
+    expect(times(cups(15, 7))).toEqual([]);
+    expect(times(cups(15, 8))).toEqual([new Date(2026, 11, 15, 15).toISOString()]);
+    expect(times(cups(15, 9))).toHaveLength(1);
+  });
+
+  it("counts each day on its own", () => {
+    expect(times([...cups(14, 4), ...cups(15, 4)])).toEqual([]);
+    expect(times([...cups(14, 8), ...cups(15, 8)])).toHaveLength(2);
+  });
+
+  it("counts every check-in of a weekly habit or a once-a-day one", () => {
+    const gym = cups(15, 3).map((c) => ({ ...c, habit: { cadence: "weekly" as const, target_count: 3 } }));
+    expect(times(gym)).toHaveLength(3);
+    const tidy = cups(15, 1).map((c) => ({ ...c, habit: { cadence: "daily" as const, target_count: 1 } }));
+    expect(times(tidy)).toHaveLength(1);
+  });
 });

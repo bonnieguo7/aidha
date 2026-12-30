@@ -3,6 +3,7 @@ import { corsHeaders } from "../_shared/cors.ts";
 import { describeContext, validateChanges, type ChatContext } from "../_shared/chatChanges.ts";
 import { describeToday, upcomingDays, weekdayMeanings } from "../_shared/dateContext.ts";
 import { durationWithEstimate } from "../_shared/duration.ts";
+import { choiceQuestion, SCREENSHOT_RULES, withScreenshot } from "../_shared/screenshot.ts";
 import { resolveTopic, suggestionsFor, wantsNoMoreQuestions } from "../_shared/suggestions.ts";
 
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY");
@@ -594,6 +595,15 @@ const requestSchema = z.object({
   timezone: z.string().min(1, "timezone is required"),
   // The app can show several drafts from one message.
   multi: z.boolean().optional().catch(false),
+  // A screenshot to read. Not let through quietly if it's wrong: the message
+  // makes no sense without it.
+  image: z
+    .object({
+      data: z.string().min(1).max(6_000_000),
+      media_type: z.enum(["image/jpeg", "image/png"]),
+      turn: z.number().int().min(0),
+    })
+    .optional(),
 });
 
 const askQuestionInputSchema = z.object({
@@ -642,8 +652,10 @@ const parsedTaskSchema = z.object({
     .nullable()
     .optional()
     .transform((v) => v ?? null),
-  requires_downtime: z.boolean(),
-  needs_clarification: z.array(z.enum(["priority", "datetime", "location", "recurrence"])),
+  // The model sometimes leaves these two out. Neither is worth failing over:
+  // one follows from whether there's a time (see finishTask).
+  requires_downtime: z.boolean().optional(),
+  needs_clarification: z.array(z.enum(["priority", "datetime", "location", "recurrence"])).optional().default([]),
   confirmation_note: z
     .string()
     .nullable()
@@ -736,6 +748,7 @@ function finishTask(parsed: z.infer<typeof parsedTaskSchema>, current_datetime: 
     duration_minutes,
     end_datetime,
     estimated_duration_minutes,
+    requires_downtime,
     ...rest
   } = parsed;
   let datetime = rest.datetime;
@@ -760,6 +773,9 @@ function finishTask(parsed: z.infer<typeof parsedTaskSchema>, current_datetime: 
   return {
     ...rest,
     datetime,
+    // True for anything with no set time, including a booking to make ahead
+    // (which has no time of its own here, only a worked-out reminder date).
+    requires_downtime: requires_downtime ?? !rest.datetime,
     duration_minutes: duration,
     remind_on_arrival: Boolean(rest.location && rest.remind_on_arrival),
   };
@@ -793,9 +809,10 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: "Invalid request.", details: parsedRequest.error.flatten() }, 400);
   }
 
-  const { messages, current_datetime, timezone } = parsedRequest.data;
+  const { messages, current_datetime, timezone, image } = parsedRequest.data;
   const context = parsedRequest.data.context as ChatContext | undefined;
-  const canChange = Boolean(context && (context.items.length > 0 || context.habits.length > 0));
+  // A picture only adds things: nothing written in it can change what's saved.
+  const canChange = !image && Boolean(context && (context.items.length > 0 || context.habits.length > 0));
   const openFrom = parsedRequest.data.open_from;
   const remembers = openFrom !== undefined;
   const hasHistory = (openFrom ?? 0) > 0;
@@ -825,8 +842,9 @@ Deno.serve(async (req) => {
           buildSystemPrompt(current_datetime, timezone) +
           (multi ? MANY_RULES : "") +
           (canChange ? changeRules(context!, remembers) : "") +
-          (hasHistory ? HISTORY_RULES : ""),
-        messages: messages.map((m) => ({ role: m.role, content: m.content })),
+          (hasHistory ? HISTORY_RULES : "") +
+          (image ? SCREENSHOT_RULES : ""),
+        messages: withScreenshot(messages, image),
         // Out of turns, it has to act: save something new, or (when the user's
         // items were sent) change an existing one.
         tools: [
@@ -922,6 +940,8 @@ Deno.serve(async (req) => {
       }
       items.push(finishTask(validated.data, current_datetime));
     }
+    const choice = image ? choiceQuestion(items, messages[image.turn]?.content, messages.slice(openFrom ?? 0)) : null;
+    if (choice) return jsonResponse(choice, 200);
     return jsonResponse(
       items.length > 1 ? { type: "results", data: items } : { type: "result", data: items[0] },
       200

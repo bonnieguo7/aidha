@@ -4,9 +4,11 @@ import { registerRootComponent } from 'expo';
 // screens, to run the task these handle.
 import './src/lib/departureFence';
 import './src/lib/arrivals';
+import { listenForLeaveAction } from './src/lib/leaveAction';
 import App from './App';
 
 // registerRootComponent calls AppRegistry.registerComponent('main', () => App);
 // It also ensures that whether you load the app in Expo Go or in a native build,
 // the environment is set up appropriately
+listenForLeaveAction();
 registerRootComponent(App);
